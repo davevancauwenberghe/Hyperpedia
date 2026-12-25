@@ -6,7 +6,7 @@ const { send } = require('./http');
 const { getSiteUrl } = require('./origin');
 
 function loginPage(message = '') {
-  return `<section class="login-hero"><div><p class="eyebrow">Portal</p><h1>Beheerlogin</h1><p>Log in om het Hyperpedia-archief aan te vullen, verhalen bij te werken en reacties te beheren.</p></div><div class="login-card stack">${message ? `<p class="login-error" role="alert">${escapeHtml(message)}</p>` : ''}<form method="post" action="/login" class="stack"><label>Gebruikersnaam<input name="username" autocomplete="username" required></label><label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label><label class="checkbox-field"><input type="checkbox" name="remember" value="yes"> 7 dagen aangemeld blijven (gebruikt een cookie)</label><button>Inloggen</button></form></div></section>`;
+  return `<section class="login-hero"><div><p class="eyebrow">Beheer</p><h1>Beheerlogin</h1><p>Log in om het Hyperpedia-archief aan te vullen, verhalen bij te werken en reacties te beheren.</p></div><div class="login-card stack">${message ? `<p class="login-error" role="alert">${escapeHtml(message)}</p>` : ''}<form method="post" action="/login" class="stack"><label>Gebruikersnaam<input name="username" autocomplete="username" required></label><label>Wachtwoord<input name="password" type="password" autocomplete="current-password" required></label><label class="checkbox-field"><input type="checkbox" name="remember" value="yes"> 7 dagen aangemeld blijven (gebruikt een cookie)</label><button>Inloggen</button></form></div></section>`;
 }
 function loginPageOptions(req) {
   return { canonicalPath: '/login', siteUrl: getSiteUrl(req), robots: 'noindex, nofollow' };
@@ -29,10 +29,10 @@ function adminDashboard(stats) {
         `<li><div><a href="/posts/${encodeURIComponent(post.id)}">${escapeHtml(post.title)}</a></div><meter min="0" max="${topReadCount}" value="${post.read_count}"></meter><strong>${formatNumber(post.read_count)}</strong><a class="button danger" href="/admin/read-metrics/${encodeURIComponent(post.id)}/purge">Teller wissen</a></li>`,
     )
     .join('');
-  return `<section class="admin-overview"><div><p class="eyebrow">Beheerder portal</p><h1>Overzicht</h1><p>Volg in één oogopslag hoeveel verhalen zijn ingevoerd, gelezen en beantwoord.</p><a class="button secondary" href="/admin/export">${icon('download')} Archief exporteren</a><a class="button secondary" href="/admin/leesroutes">${icon('route')} Leesroutes beheren</a></div><div class="stats-grid"><article><span>${formatNumber(stats.readCount)}</span><p>Gelezen posts</p></article><article><span>${formatNumber(stats.postCount)}</span><p>Ingevoerde posts</p></article><article><span>${formatNumber(stats.replyCount)}</span><p>Reacties</p></article></div></section><div class="admin-workspace"><section class="panel metrics-panel"><div class="section-heading"><p class="eyebrow">Leesstatistieken</p><h2>Reads per post</h2><p>Een handig overzicht van welke vijf verhalen het vaakst zijn geopend.</p></div><ol class="read-metrics">${readRows || '<li class="empty">Nog geen verhalen om te meten.</li>'}</ol></section>${adminPostForm()}</div>`;
+  return `<section class="admin-overview"><div><p class="eyebrow">Beheer</p><h1>Overzicht</h1><p>Volg in één oogopslag hoeveel verhalen zijn ingevoerd, gelezen en beantwoord.</p><a class="button secondary" href="/admin/export">${icon('download')} Archief exporteren</a><a class="button secondary" href="/admin/leesroutes">${icon('route')} Leesroutes beheren</a></div><div class="stats-grid"><article><span>${formatNumber(stats.readCount)}</span><p>Keer gelezen</p></article><article><span>${formatNumber(stats.postCount)}</span><p>Verhalen in het archief</p></article><article><span>${formatNumber(stats.replyCount)}</span><p>Reacties</p></article></div></section><div class="admin-workspace"><section class="panel metrics-panel"><div class="section-heading"><p class="eyebrow">Leesstatistieken</p><h2>Meest gelezen verhalen</h2><p>Een handig overzicht van welke vijf verhalen het vaakst zijn geopend.</p></div><ol class="read-metrics">${readRows || '<li class="empty">Nog geen verhalen om te meten.</li>'}</ol></section>${adminPostForm()}</div>`;
 }
 function adminReplyForm(post) {
-  return `<section class="panel reply-panel"><h2>Reactie toevoegen</h2><form method="post" action="/admin/reply/${encodeURIComponent(post.id)}" class="stack"><label>Naam originele replier<input name="originalReplier" value="${escapeHtml(post.author)}" maxlength="200" required></label><label>Naam beheerder<input name="author" value="Beheerder" maxlength="200" required></label><label>Reactie<textarea name="body" rows="6" required placeholder="Schrijf hier je reactie…"></textarea></label><button>Reactie opslaan</button></form></section>`;
+  return `<section class="panel reply-panel"><h2>Reactie toevoegen</h2><form method="post" action="/admin/reply/${encodeURIComponent(post.id)}" class="stack"><label>Reageert op (naam)<input name="originalReplier" value="${escapeHtml(post.author)}" maxlength="200" required></label><label>Naam beheerder<input name="author" value="Beheerder" maxlength="200" required></label><label>Reactie<textarea name="body" rows="6" required placeholder="Schrijf hier je reactie…"></textarea></label><button>Reactie opslaan</button></form></section>`;
 }
 function postRevision(post) {
   return crypto.createHash('sha256').update(JSON.stringify(post)).digest('hex');
@@ -40,7 +40,7 @@ function postRevision(post) {
 // The text an administrator typed, so a rejected or interrupted save never loses it.
 function formDraft(body, kind) {
   if (kind === 'reply')
-    return `Naam originele replier: ${body.originalReplier || ''}\nNaam beheerder: ${body.author || ''}\n\n${body.body || ''}`;
+    return `Reageert op: ${body.originalReplier || ''}\nNaam beheerder: ${body.author || ''}\n\n${body.body || ''}`;
   if (kind === 'path')
     return `Titel: ${body.title || ''}\nOmschrijving: ${body.description || ''}\nVerhalen: ${[
       1, 2, 3, 4, 5,

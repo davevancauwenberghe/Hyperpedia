@@ -42,7 +42,7 @@ function createReadingPages({ layout, send, redirect, requireAdmin, getSiteUrl, 
         res,
         layout(
           'Niet gevonden',
-          '<section class="panel"><h1>Deze pagina bestaat niet</h1><a href="/">Terug naar het archief</a></section>',
+          '<section class="panel"><h1>Pagina niet gevonden</h1><p>Deze pagina bestaat niet.</p><a href="/">Terug naar alle verhalen</a></section>',
           { ...options, robots: 'noindex, follow' },
         ),
         404,

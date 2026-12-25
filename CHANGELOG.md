@@ -5,6 +5,18 @@
 - List stories added from now on first in "Alle verhalen", newest on top, so a new story opens page 1 and moves down as more arrive. The stories that were already in the archive keep their alphabetical order after them. Search results still rank by relevance.
 - Mark a story with a "Nieuw" label on its card for two weeks after it was added. Theme chips on cards take the same shape, so only the colour sets the label apart.
 
+### Consistent interface
+
+- Make the login error readable in the dark theme; it showed light text on a pale pink box (contrast 1.6:1, now checked in every browser engine). Remove the unused flash messages that had the same fixed colours.
+- Use the arrow that matches where a link goes: down for "Ontdek het archief", right for related stories, and an "external" arrow plus a screen-reader note only on the link to Burnout Insight, which opens a new tab.
+- Give route cards, route steps and reading-list cards the same corners, surface and shadow as story cards, and the search panel and footer the same corners as other panels.
+- Use one size for small buttons in cards, replies, statistics and pagination. Route steps say "Lees verder" with the story title for screen readers, like story cards.
+- Style form selects like text fields, with one drawn chevron at the same place in every browser instead of the native arrow pushed into the rounded corner, and show typed text in regular weight instead of bold.
+- Give the page picker, its "Ga" button, the page numbers and previous/next one height (44px), type and pill shape.
+- Make the header controls one height (44px), with the theme toggle and the administrator's links matching the public links, also on small screens.
+- Style "Bekijk alle leesroutes" like the other secondary links, and use one text for missing pages.
+- Replace English words in the administration ("Portal", "posts", "Reads per post", "replier") with Dutch ones, and keep form buttons at their natural width.
+
 ## 0.8.2 — 2026-12-25
 
 Each step of a reading route is now short and keeps you in the route:

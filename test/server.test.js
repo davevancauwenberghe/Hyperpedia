@@ -248,13 +248,13 @@ test('post reads are counted only by explicit open tracking and surfaced in the 
     const html = await admin.text();
 
     assert.equal(admin.status, 200);
-    assert.match(html, /Gelezen posts/);
-    assert.match(html, /Ingevoerde posts/);
+    assert.match(html, /Keer gelezen/);
+    assert.match(html, /Verhalen in het archief/);
     assert.match(html, /Reacties/);
     assert.match(html, /Leesstatistieken/);
-    assert.match(html, /Reads per post/);
-    assert.match(html, /<span>1<\/span><p>Gelezen posts/);
-    assert.match(html, /<span>1<\/span><p>Ingevoerde posts/);
+    assert.match(html, /Meest gelezen verhalen/);
+    assert.match(html, /<span>1<\/span><p>Keer gelezen/);
+    assert.match(html, /<span>1<\/span><p>Verhalen in het archief/);
     assert.match(html, /<meter min="0" max="1" value="1"><\/meter><strong>1<\/strong>/);
     assert.equal(fs.existsSync(path.join(dir, 'hyperpedia-read-metrics.json')), false);
     assert.equal(store.getStats().postReads[0].read_count, 1);
@@ -1140,7 +1140,7 @@ test('stale reply edits preserve every submitted field and reopen the reply edit
     });
     assert.equal(response.status, 409);
     const recovery = await response.text();
-    assert.match(recovery, /Naam originele replier: Lezer &lt;origineel&gt;/);
+    assert.match(recovery, /Reageert op: Lezer &lt;origineel&gt;/);
     assert.match(recovery, /Naam beheerder: Nieuwe beheerder/);
     assert.match(recovery, /Mijn concept &lt;\/textarea&gt;&lt;script&gt;bad\(\)&lt;\/script&gt;/);
     assert.match(recovery, /href="\/admin\/reply\/story\/reply\/edit"/);
