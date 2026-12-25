@@ -159,9 +159,14 @@ test('administrators see every story and set "Ik herken dit" totals without undo
     back: 'https://other.example/',
   });
   assert.equal(elsewhere.headers.get('location'), '/admin/verhalen#verhaal-verhaal-1');
-  const invalid = await set('verhaal-1', { recognitions: '-3', recognitionsWas: '41' });
-  assert.equal(invalid.status, 400);
-  assert.match(await invalid.text(), /geheel getal van 0 tot 10\.000\.000/);
+  for (const value of ['-3', '1e3', '2.5']) {
+    const invalid = await set('verhaal-1', { recognitions: value, recognitionsWas: '41' });
+    assert.equal(invalid.status, 400, value);
+    const page = await invalid.text();
+    assert.match(page, /geheel getal van 0 tot 10\.000\.000/);
+    // The typed value comes back with the rest of the draft.
+    assert.match(page, new RegExp(`Herkenningen: ${value.replace('.', '\\.')}`));
+  }
   assert.equal(store.recognitionCount('verhaal-1'), 41);
   // The story form carries the total; a text edit leaves a newer total alone.
   const editor = await (await admin('/admin/edit/verhaal-1')).text();
@@ -183,6 +188,20 @@ test('administrators see every story and set "Ik herken dit" totals without undo
   });
   assert.equal(edited.status, 302);
   assert.equal(store.getPost('verhaal-1').title, 'Verhaal 01 bewerkt');
+  // An edit conflict keeps the typed total in the draft as well.
+  const conflict = await admin('/admin/edit/verhaal-1', {
+    method: 'POST',
+    body: new URLSearchParams({
+      revision,
+      title: 'Andere titel',
+      author: 'Auteur',
+      body: 'Tekst',
+      recognitions: '99',
+      recognitionsWas: '42',
+    }),
+  });
+  assert.equal(conflict.status, 409);
+  assert.match(await conflict.text(), /Herkenningen: 99/);
   assert.equal(store.recognitionCount('verhaal-1'), 42);
   // A new story can start with the likes it had on the forum.
   const added = await admin('/admin/posts', {

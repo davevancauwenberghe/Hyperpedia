@@ -85,12 +85,15 @@
   };
   const cleanSeen = (value) => cleanTimes(value, SEEN_FOR, 500);
   // Reads also write back, so expired or malformed entries never stay past their 15 days.
-  const tidySeen = (area, key) => {
-    const seen = cleanSeen(read(area, key));
-    if (Object.keys(seen).length) write(area, key, seen);
+  const tidy = (area, key, clean) => {
+    const entries = clean(read(area, key));
+    if (Object.keys(entries).length) write(area, key, entries);
     else remove(area, key);
-    return seen;
+    return entries;
   };
+  const tidySeen = (area, key) => tidy(area, key, cleanSeen);
+  // Recognitions older than a year leave storage as well, not only the answer to a lookup.
+  const cleanRecognized = (value) => cleanTimes(value, YEAR, 2000);
   // Withdrawing the preferences consent forgets everything it allowed to persist.
   const forgetPreferences = () => {
     remove('localStorage', preferenceKey);
@@ -104,6 +107,7 @@
     forgetPreferences();
   }
   tidySeen('sessionStorage', sessionSeenKey);
+  tidy('localStorage', recognizedKey, cleanRecognized);
   if (choice?.preferences) tidySeen('localStorage', seenKey);
   let preferences = clean(read('sessionStorage', sessionKey));
   if (choice?.preferences)
@@ -162,8 +166,7 @@
         write('localStorage', seenKey, cleanSeen({ ...read('localStorage', seenKey), [id]: now }));
     },
     recognized(id) {
-      const recognized = cleanTimes(read('localStorage', recognizedKey), YEAR, 2000);
-      return Object.hasOwn(recognized, id);
+      return Object.hasOwn(tidy('localStorage', recognizedKey, cleanRecognized), id);
     },
     recognitionTotal(id) {
       return cleanTotals(read('sessionStorage', recognitionTotalsKey))[id] || 0;
@@ -181,7 +184,7 @@
       write(
         'localStorage',
         recognizedKey,
-        cleanTimes({ ...read('localStorage', recognizedKey), [id]: Date.now() }, YEAR, 2000),
+        cleanRecognized({ ...read('localStorage', recognizedKey), [id]: Date.now() }),
       );
     },
     choose(preferencesAllowed, statisticsAllowed) {

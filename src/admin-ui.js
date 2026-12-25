@@ -88,7 +88,12 @@ function formDraft(body, kind) {
       .map((index) => body[`post${index}`])
       .filter(Boolean)
       .join(', ')}`;
-  return `Titel: ${body.title || ''}\nAuteur: ${body.author || ''}\nLabels: ${body.labels || ''}\n\n${body.body || ''}`;
+  // The "Ik herken dit" total too, when the form had one, so a rejected value is not lost.
+  const recognitions =
+    body.recognitions == null || body.recognitions === ''
+      ? ''
+      : `\nHerkenningen: ${body.recognitions}`;
+  return `Titel: ${body.title || ''}\nAuteur: ${body.author || ''}\nLabels: ${body.labels || ''}${recognitions}\n\n${body.body || ''}`;
 }
 function unsavedPage(req, res, { status, title, heading, message, draft = '', href, linkText }) {
   return send(
