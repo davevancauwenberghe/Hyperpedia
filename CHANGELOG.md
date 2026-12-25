@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Pin the base image to `node:26.15.1-trixie-slim` and its digest, so builds are reproducible and Dependabot proposes Node 26 patches and rebuilt Debian images as tested pull requests.
+- Let Dependabot wait seven days before proposing a new release in every ecosystem, and give major development-tool updates their own pull request.
+
 ## 0.8.0 — 2026-12-25
 
 ### Administration
