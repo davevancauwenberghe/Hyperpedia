@@ -28,7 +28,7 @@ async function fixture(t) {
   });
   return { base };
 }
-test('CSP allows only self-hosted scripts and exact JSON-LD hashes on normal, error and health responses', async (t) => {
+test('CSP allows only self-hosted scripts on normal, error and health responses', async (t) => {
   const { base } = await fixture(t);
   for (const route of ['/', '/posts/one', '/login', '/missing', '/healthz']) {
     const response = await fetch(base + route);
@@ -39,13 +39,9 @@ test('CSP allows only self-hosted scripts and exact JSON-LD hashes on normal, er
     assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
     assert.match(response.headers.get('permissions-policy'), /camera=\(\)/);
     assert.equal(response.headers.get('x-hyperpedia-version'), null);
-    const html = await response.text();
-    for (const match of html.matchAll(
-      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,
-    )) {
-      const hash = crypto.createHash('sha256').update(match[1]).digest('base64');
-      assert.ok(policy.includes(`'sha256-${hash}'`));
-    }
+    // JSON-LD data blocks need no hashes: the policy is the same on every page.
+    assert.match(policy, /script-src 'self';/);
+    assert.doesNotMatch(policy, /sha256-/);
   }
   const previous = process.env.CSP_REPORT_ONLY;
   try {
@@ -136,6 +132,39 @@ test('read-abuse memory has bounded admission and expired entries can be reused'
   time += 16 * 60_000;
   assert.equal(request('over-capacity'), 200);
   assert.equal(writes, 2049);
+});
+test('a full read-deduplication memory drops its oldest entry instead of refusing new readers', () => {
+  let writes = 0;
+  const track = createReadTracking({
+    store: { getPost: () => ({}), recordPostRead: () => writes++ },
+    clientKey: (req) => req.client,
+    getSiteUrl: () => 'https://hyperpedia.app/',
+    send: (res, _body, code) => {
+      res.status = code;
+    },
+    now: () => 1_000_000,
+  });
+  const request = (client, story) => {
+    const res = { setHeader() {} };
+    track(
+      {
+        client,
+        method: 'POST',
+        urlObj: new URL(`https://hyperpedia.app/posts/${story}/read`),
+        headers: { origin: 'https://hyperpedia.app', 'x-hyperpedia-consent': 'statistics' },
+      },
+      res,
+    );
+    return res.status;
+  };
+  // 280 visitors × 30 stories exceeds the 8192 remembered reads.
+  for (let client = 0; client < 280; client++)
+    for (let story = 0; story < 30; story++) assert.equal(request(`c${client}`, `s${story}`), 200);
+  assert.equal(writes, 8400);
+  assert.equal(request('newcomer', 's0'), 200);
+  assert.equal(writes, 8401, 'A new reader is still counted after a burst');
+  assert.equal(request('c279', 's29'), 200);
+  assert.equal(writes, 8401, 'A recent read is still deduplicated');
 });
 
 test('asset and installed-app URLs change with file contents without a release version bump', async (t) => {

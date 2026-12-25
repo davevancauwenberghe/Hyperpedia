@@ -3,6 +3,29 @@ const net = require('node:net');
 const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_LOCK_MS = 60_000;
 
+// One home connection usually owns a whole IPv6 /64, so limits count that prefix as one
+// visitor; otherwise rotating addresses would bypass them. IPv4 addresses stay as they are.
+function clientAddressKey(address) {
+  const value = String(address || '').split('%')[0];
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(value);
+  if (mapped && net.isIPv4(mapped[1])) return mapped[1];
+  if (!net.isIPv6(value)) return value || 'unknown';
+  // An embedded IPv4 tail fills the last two groups, which the prefix never uses.
+  const groups = (part) =>
+    part ? part.split(':').flatMap((group) => (group.includes('.') ? ['0', '0'] : [group])) : [];
+  const [head, tail] = value.toLowerCase().split('::');
+  const left = groups(head);
+  const right = groups(tail);
+  const full =
+    tail === undefined
+      ? left
+      : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return `${full
+    .slice(0, 4)
+    .map((group) => parseInt(group, 16).toString(16))
+    .join(':')}::/64`;
+}
+
 function createAuth() {
   let secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
@@ -39,13 +62,15 @@ function createAuth() {
       crypto.timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(sign(id), 'hex'));
     req.admin = Boolean(valid && sessions.get(id) > Date.now());
     req.sessionId = req.admin ? id : undefined;
+    // A genuine cookie whose server session ended, e.g. after a restart or deploy.
+    req.staleSession = Boolean(valid && !req.admin);
   }
   function loginKey(req) {
     // Enable only behind the supplied Apache vhost and a loopback-only port.
     const apacheIp =
       process.env.TRUST_APACHE_PROXY === 'true' && req.headers['x-hyperpedia-client-ip'];
-    if (typeof apacheIp === 'string' && net.isIP(apacheIp)) return apacheIp;
-    return req.socket.remoteAddress || 'unknown';
+    if (typeof apacheIp === 'string' && net.isIP(apacheIp)) return clientAddressKey(apacheIp);
+    return clientAddressKey(req.socket.remoteAddress);
   }
   function attemptFor(key) {
     cleanup();
@@ -99,4 +124,4 @@ function createAuth() {
     logout,
   };
 }
-module.exports = { createAuth };
+module.exports = { createAuth, clientAddressKey };

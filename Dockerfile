@@ -1,4 +1,4 @@
-FROM node:26-bookworm-slim
+FROM node:26-trixie-slim
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080 HOST=0.0.0.0
 COPY package*.json ./

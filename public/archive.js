@@ -94,7 +94,7 @@
     const back = pageUrl(page, size);
     const cards = seed.cards.slice(start - seed.start, end - seed.start).map((original) => {
       const card = original.cloneNode(true);
-      for (const link of card.querySelectorAll('h2 a, .card-actions > a')) {
+      for (const link of card.querySelectorAll('h3 a, .card-actions > a')) {
         const url = new URL(link.href, location.origin);
         if (back === '/') url.searchParams.delete('from');
         else url.searchParams.set('from', back);

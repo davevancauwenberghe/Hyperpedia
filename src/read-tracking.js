@@ -68,13 +68,17 @@ function createReadTracking({ store, clientKey, getSiteUrl, send, now = Date.now
       bucket = { count: 0, expires: time + 60_000 };
       clients.set(client, bucket);
     }
-    if (bucket.count >= 30 || counted.size >= 8192) {
+    if (bucket.count >= 30) {
       res.setHeader('Retry-After', String(Math.max(1, Math.ceil((bucket.expires - time) / 1000))));
       respond(429);
       return true;
     }
     store.recordPostRead(id);
     bucket.count++;
+    // Bounded memory without refusing everyone for 15 minutes after a burst. Every entry
+    // lives equally long and is re-inserted when refreshed, so the first key is the oldest.
+    counted.delete(key);
+    if (counted.size >= 8192) counted.delete(counted.keys().next().value);
     counted.set(key, time + 15 * 60_000);
     respond(200, true);
     return true;

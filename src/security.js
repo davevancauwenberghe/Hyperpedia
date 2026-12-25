@@ -1,29 +1,26 @@
-const crypto = require('node:crypto');
-
-function contentSecurityPolicy(res, html = '') {
-  const hashes = [
-    ...String(html).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g),
-  ].map((match) => `'sha256-${crypto.createHash('sha256').update(match[1]).digest('base64')}'`);
-  const policy = [
-    "default-src 'self'",
-    `script-src 'self' ${hashes.join(' ')}`.trim(),
-    "script-src-attr 'none'",
-    "style-src 'self'",
-    "style-src-attr 'none'",
-    "img-src 'self'",
-    "connect-src 'self'",
-    "worker-src 'self'",
-    "manifest-src 'self'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-  ].join('; ');
+// JSON-LD is a data block, which browsers never run or check against script-src, so a
+// fixed policy covers every page without per-response hashes.
+const POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "script-src-attr 'none'",
+  "style-src 'self'",
+  "style-src-attr 'none'",
+  "img-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+function contentSecurityPolicy(res) {
   res.setHeader(
     process.env.CSP_REPORT_ONLY === 'true'
       ? 'Content-Security-Policy-Report-Only'
       : 'Content-Security-Policy',
-    policy,
+    POLICY,
   );
 }
 function securityHeaders(res) {

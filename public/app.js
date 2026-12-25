@@ -5,11 +5,8 @@ let explicitTheme = ['dark', 'light'].includes(window.hyperpediaStorage.get('the
 const syncThemeControl = () => {
   const isDark = root.dataset.theme === 'dark';
   if (themeToggle) {
+    // A stable name with a pressed state: "Donker thema, pressed" when dark is on.
     themeToggle.setAttribute('aria-pressed', String(isDark));
-    themeToggle.setAttribute(
-      'aria-label',
-      isDark ? 'Licht thema gebruiken' : 'Donker thema gebruiken',
-    );
   }
   document
     .querySelector('meta[name="theme-color"]')
@@ -56,6 +53,7 @@ for (const carousel of document.querySelectorAll('[data-daily-stories]')) {
   const previous = carousel.querySelector('[data-daily-prev]');
   const next = carousel.querySelector('[data-daily-next]');
   if (slides.length < 2) continue;
+  carousel.querySelector('.daily-story-controls').hidden = false;
 
   let activeIndex = Math.max(
     0,

@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { launchBrowser } = require('./browser');
 process.env.DATA_DIR = fs.mkdtempSync(os.tmpdir() + '/hyper-pwa-browser-');
 process.env.SESSION_SECRET = 'x'.repeat(32);
 delete process.env.SITE_URL;
@@ -24,26 +24,27 @@ store.savePosts([
   },
 ]);
 const { server } = require('../src/server');
+// Playwright's offline mode does not reach Firefox's service worker, so going offline
+// also refuses new connections: the worker's own fetch then fails in every engine.
+let unreachable = false;
+server.on('connection', (socket) => {
+  if (unreachable) socket.destroy();
+});
 async function run() {
   let browser;
   try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch({
-      headless: true,
-      executablePath: process.env.BROWSER_EXECUTABLE || undefined,
-      args: [
-        '--no-sandbox',
-        '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-      ],
-    });
+    browser = await launchBrowser({ softwareGl: true });
     const context = await browser.newContext({
       viewport: { width: 390, height: 850 },
     });
     const page = await context.newPage();
+    const setOffline = async (offline) => {
+      unreachable = offline;
+      if (offline) server.closeAllConnections();
+      await context.setOffline(offline);
+    };
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(base);
@@ -146,7 +147,7 @@ async function run() {
       /installed-app-hotfix/,
     );
     assert.deepEqual(await shell(), expected);
-    await context.setOffline(true);
+    await setOffline(true);
     const offline = await page.goto(base + '/posts/story');
     assert.equal(offline.status(), 503);
     assert.match(await page.locator('h1').textContent(), /Even geen verbinding/);
@@ -156,15 +157,16 @@ async function run() {
       await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
       false,
     );
-    await context.setOffline(false);
+    await setOffline(false);
     await page.locator('[data-offline-retry]').click();
     await page.locator('[data-reader]').waitFor();
     assert.equal(new URL(page.url()).pathname, '/posts/story');
     assert.match(await page.locator('.body').textContent(), /oorspronkelijke tekst/);
     assert.deepEqual(await shell(), expected);
-    await context.setOffline(true);
-    await assert.rejects(page.goto(base + '/login'), /net::ERR_/);
-    await context.setOffline(false);
+    await setOffline(true);
+    // Private pages are never served from the app cache; each engine words the failure differently.
+    await assert.rejects(page.goto(base + '/login'));
+    await setOffline(false);
     await context.close();
     // Legacy iOS standalone detection initializes the same standards-based shell.
     const ios = await browser.newContext({

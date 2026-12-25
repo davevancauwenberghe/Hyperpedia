@@ -59,6 +59,7 @@ function boot({ local = new Map(), session = new Map(), blocked = false } = {}) 
 test('blocked browser storage does not break theme initialization or toggling', () => {
   const { root, meta, listeners } = boot({ blocked: true });
   assert.equal(root.dataset.theme, 'dark');
+  assert.equal(root.dataset.readingFocus, 'false');
   assert.equal(meta.content, '#1d1916');
   listeners.click();
   assert.equal(root.dataset.theme, 'light');
@@ -78,6 +79,9 @@ test('reader text size survives refresh in this session, but durable storage req
   assert.equal(boot({ local }).control.value, 'normal');
   storage.choose(true, false);
   assert.equal(boot({ local }).control.value, 'extra');
+  // Focus mode is applied before the first paint, so the header never flashes and jumps.
+  storage.set('reading-focus', 'true');
+  assert.equal(boot({ local }).root.dataset.readingFocus, 'true');
   local.set('hyperpedia-preferences-v1', JSON.stringify({ 'reading-size': 'unexpected' }));
   assert.equal(boot({ local }).control.value, 'normal');
 });

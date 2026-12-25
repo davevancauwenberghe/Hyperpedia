@@ -60,7 +60,11 @@ function createAssetService(directory = path.join(__dirname, '..', 'public')) {
       if (/text|javascript|json|svg/.test(mime) && identity.length >= 512) {
         compressed.gzip = zlib.gzipSync(identity);
         compressed.br = zlib.brotliCompressSync(identity, {
-          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+          // Compressed once per file version (prepared at startup), so the best ratio is cheap.
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
+            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: identity.length,
+          },
         });
       }
       asset = {

@@ -8,6 +8,7 @@ const {
   validatePathDefinitions,
 } = require('./reading');
 const { escapeHtml } = require('./html');
+const { formDraft } = require('./admin-ui');
 const ui = require('./reading-ui');
 const revision = (definitions) =>
   crypto.createHash('sha256').update(JSON.stringify(definitions)).digest('hex');
@@ -149,12 +150,7 @@ function createReadingPages({ layout, send, redirect, requireAdmin, getSiteUrl, 
     // Re-read after the body arrived: a second tab may have saved meanwhile.
     const latest = getPathDefinitions();
     if (body.revision !== revision(latest)) {
-      const draft = `Titel: ${body.title || ''}\nOmschrijving: ${body.description || ''}\nVerhalen: ${[
-        1, 2, 3, 4, 5,
-      ]
-        .map((index) => body[`post${index}`])
-        .filter(Boolean)
-        .join(', ')}`;
+      const draft = formDraft(body, 'path');
       send(
         res,
         layout(
@@ -189,9 +185,17 @@ function createReadingPages({ layout, send, redirect, requireAdmin, getSiteUrl, 
       const existingIds = new Set(allPosts().map((post) => post.id));
       if (postIds.some((id) => !existingIds.has(id))) throw new Error('Missing story');
     } catch {
+      // Shown to the administrator together with the submitted choices (see server.js).
       throw Object.assign(
         new Error('Kies drie tot vijf verschillende, bestaande verhalen en een korte titel.'),
-        { status: 400 },
+        {
+          status: 400,
+          expose: true,
+          draft: formDraft(body, 'path'),
+          retryPath: body.id
+            ? `/admin/leesroutes?id=${encodeURIComponent(body.id)}`
+            : '/admin/leesroutes',
+        },
       );
     }
     savePathDefinitions(next);

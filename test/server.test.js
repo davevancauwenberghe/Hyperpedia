@@ -7,8 +7,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const APP_VERSION = require('../package.json').version;
 
+// Every temporary data directory is removed once this file's tests have finished.
+const tempDirs = [];
+function tempDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+test.after(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('server module loads without a configured session secret', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   const result = spawnSync(
     process.execPath,
     [
@@ -27,7 +38,7 @@ test('server module loads without a configured session secret', () => {
 });
 
 test('admin can add a reply to a post', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -80,7 +91,7 @@ test('admin can add a reply to a post', async () => {
 });
 
 test('homepage search includes replies', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -120,7 +131,7 @@ test('homepage search includes replies', async () => {
 });
 
 test('admin can edit and delete a reply', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -200,7 +211,7 @@ test('admin can edit and delete a reply', async () => {
 });
 
 test('post reads are counted only by explicit open tracking and surfaced in the admin metrics overview', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -258,7 +269,7 @@ test('post reads are counted only by explicit open tracking and surfaced in the 
 });
 
 test('homepage cards and Burnout Insight CTA include explicit action links', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -293,7 +304,7 @@ test('homepage cards and Burnout Insight CTA include explicit action links', asy
 });
 
 test('login page uses the landing page hero treatment', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -316,7 +327,7 @@ test('login page uses the landing page hero treatment', async () => {
 });
 
 test('homepage paginates forum posts in groups of eighteen', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -364,7 +375,7 @@ test('homepage paginates forum posts in groups of eighteen', async () => {
 });
 
 test('server defaults to eighteen-story pages and offers direct page selection', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -404,7 +415,7 @@ test('server defaults to eighteen-story pages and offers direct page selection',
 });
 
 test('pagination shows a moving window of no more than three pages', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -438,7 +449,7 @@ test('pagination shows a moving window of no more than three pages', async () =>
 });
 
 test('selected homepage label is highlighted and links back to all posts', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -459,7 +470,7 @@ test('selected homepage label is highlighted and links back to all posts', async
 });
 
 test('login blocks an address for sixty seconds after two failed attempts', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -485,7 +496,7 @@ test('login blocks an address for sixty seconds after two failed attempts', asyn
 });
 
 test('login failures reset after a lock or inactive attempt expires', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -518,7 +529,7 @@ test('login failures reset after a lock or inactive attempt expires', async () =
 });
 
 test('homepage combines the calm hero with manually controlled stories of the day', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -563,7 +574,7 @@ test('homepage combines the calm hero with manually controlled stories of the da
 });
 
 test('public pages expose SEO metadata, structured data, robots, and sitemap URLs', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -630,7 +641,7 @@ test('public pages expose SEO metadata, structured data, robots, and sitemap URL
 });
 
 test('configured production origin permanently redirects alternate schemes and hosts', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   const previousSiteUrl = process.env.SITE_URL;
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
@@ -658,7 +669,7 @@ test('configured production origin permanently redirects alternate schemes and h
       redirect: 'manual',
     });
     const health = await fetch(`${base}/healthz`, {
-      headers: { 'x-forwarded-proto': 'http', 'x-forwarded-host': 'fly-internal' },
+      headers: { 'x-forwarded-proto': 'http', 'x-forwarded-host': 'internal' },
       redirect: 'manual',
     });
 
@@ -689,7 +700,7 @@ test('configured production origin permanently redirects alternate schemes and h
 });
 
 test('admin read metrics show only the top five titles without authors', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -739,7 +750,7 @@ test('admin read metrics show only the top five titles without authors', async (
 });
 
 test('SEO assets, request safety, sessions and canonical routes remain consistent', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -831,7 +842,7 @@ test('SEO assets, request safety, sessions and canonical routes remain consisten
 });
 
 test('story sidebar suggests other matching topics and the shared editor preserves content', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -892,7 +903,7 @@ test('story sidebar suggests other matching topics and the shared editor preserv
 });
 
 test('v0.5.0 keeps admin hidden, exports content, guards stale edits and preserves result navigation', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -980,7 +991,7 @@ test('v0.5.0 keeps admin hidden, exports content, guards stale edits and preserv
 });
 
 test('adaptive page sizes fill complete rows while sitemap and default URLs stay stable', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -1028,7 +1039,7 @@ test(
   { timeout: 10000 },
   async () => {
     const http = require('node:http');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+    const dir = tempDir('hyperpedia-');
     process.env.DATA_DIR = dir;
     process.env.SESSION_SECRET = 'x'.repeat(32);
     const previousProxyTrust = process.env.TRUST_APACHE_PROXY;
@@ -1081,7 +1092,7 @@ test(
 );
 
 test('stale reply edits preserve every submitted field and reopen the reply editor', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete require.cache[require.resolve('../src/store')];
@@ -1162,7 +1173,7 @@ test(
   { timeout: 12000 },
   async () => {
     const http = require('node:http');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+    const dir = tempDir('hyperpedia-');
     process.env.DATA_DIR = dir;
     process.env.SESSION_SECRET = 'x'.repeat(32);
     const previousProxyTrust = process.env.TRUST_APACHE_PROXY;

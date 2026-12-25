@@ -24,8 +24,7 @@
                 entry &&
                 validId(entry.id) &&
                 Number.isFinite(entry.savedAt) &&
-                entry.savedAt <= now &&
-                entry.savedAt + year > now,
+                Math.min(entry.savedAt, now) + year > now,
             )
             .slice(0, 300)
             .map((entry) => [
@@ -33,7 +32,8 @@
               {
                 id: entry.id,
                 title: typeof entry.title === 'string' ? entry.title.slice(0, 300) : 'Verhaal',
-                savedAt: entry.savedAt,
+                // A clock that ran ahead when saving must not erase the entry later.
+                savedAt: Math.min(entry.savedAt, now),
               },
             ]),
         ).values(),
@@ -70,7 +70,7 @@
       durable = false;
     }
     syncBookmarks();
-    if (catalogLoaded) renderLibrary();
+    renderLibrary();
   }
   const storyHref = (id) => `/posts/${encodeURIComponent(id)}`;
   function syncBookmarks() {
@@ -79,10 +79,6 @@
       const saved = ids.has(button.dataset.bookmark);
       button.hidden = false;
       button.setAttribute('aria-pressed', String(saved));
-      button.setAttribute(
-        'aria-label',
-        `${saved ? 'Verwijder uit je leeslijst:' : 'Bewaar'} ${button.dataset.bookmarkTitle}`,
-      );
       button.querySelector('[data-bookmark-label]').textContent = saved ? 'Bewaard' : 'Bewaren';
     }
   }
@@ -100,7 +96,8 @@
   let catalog = new Map();
   function libraryCard(entry) {
     const post = catalog.get(entry.id);
-    const unavailable = !post && !catalogFailed;
+    // Until the catalog answers, saved entries show their stored title and link.
+    const unavailable = catalogLoaded && !post && !catalogFailed;
     const card = document.createElement('article');
     card.className = 'library-card';
     const author = document.createElement('p');
@@ -125,14 +122,26 @@
     remove.className = 'secondary';
     remove.dataset.removeBookmark = entry.id;
     remove.textContent = 'Verwijderen';
-    remove.setAttribute('aria-label', `Verwijder uit je leeslijst: ${title}`);
+    remove.setAttribute('aria-label', `Verwijderen: ${title}`);
     card.append(author, heading, detail, remove);
     return card;
   }
   function renderLibrary() {
     const list = document.querySelector('[data-saved-list]');
     if (!list) return;
+    // Rebuilding (for example when the catalog arrives) must not drop keyboard focus.
+    const active = list.contains(document.activeElement) ? document.activeElement : null;
+    const focusedId = active?.closest('.library-card')?.querySelector('[data-remove-bookmark]')
+      ?.dataset.removeBookmark;
+    const focusedButton = Boolean(active?.matches('[data-remove-bookmark]'));
     list.replaceChildren(...state.saved.map(libraryCard));
+    if (focusedId !== undefined) {
+      const button = [...list.querySelectorAll('[data-remove-bookmark]')].find(
+        (element) => element.dataset.removeBookmark === focusedId,
+      );
+      const link = button?.closest('.library-card').querySelector('h3 a');
+      (focusedButton ? button : link || button)?.focus();
+    }
     if (!list.childElementCount) {
       const p = document.createElement('p');
       p.className = 'empty';
@@ -178,7 +187,7 @@
     if (event.key !== key && event.key !== null) return;
     state = storedState() || empty();
     syncBookmarks();
-    if (catalogLoaded) renderLibrary();
+    renderLibrary();
   });
   const dialog = document.querySelector('[data-clear-dialog]');
   document.querySelector('[data-clear-library]')?.addEventListener('click', () => {
@@ -200,6 +209,7 @@
   });
   syncBookmarks();
   if (document.querySelector('[data-saved-list]')) {
+    renderLibrary();
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 8000);
     fetch('/leeslijst/catalogus.json', {
@@ -223,6 +233,9 @@
         clearTimeout(deadline);
         catalogLoaded = true;
         renderLibrary();
+        document.querySelector('[data-saved-list]').dataset.catalog = catalogFailed
+          ? 'failed'
+          : 'loaded';
         if (catalogFailed)
           announce(
             'De actuele verhalenlijst is niet beschikbaar. Je bewaarde lijst blijft behouden.',

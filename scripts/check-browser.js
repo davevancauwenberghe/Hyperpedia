@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
-const { chromium: pw } = require('playwright');
+const { launchBrowser } = require('./browser');
 async function within(promise) {
   let timer;
   try {
@@ -57,17 +57,7 @@ const { server } = require('../src/server');
   try {
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const base = 'http://127.0.0.1:' + server.address().port;
-    browser = await pw.launch({
-      headless: true,
-      executablePath: process.env.BROWSER_EXECUTABLE || undefined,
-      args: [
-        '--no-sandbox',
-        '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-      ],
-    });
+    browser = await launchBrowser({ softwareGl: true });
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
       colorScheme: 'dark',
@@ -152,7 +142,17 @@ const { server } = require('../src/server');
     await page.locator('.reading-preferences summary').click();
     const wide = await page.locator('.body').boundingBox();
     const parent = await page.locator('.story-content').boundingBox();
-    assert.ok(wide.width >= parent.width - 2);
+    // "Ruim" uses the whole column up to a readable line length (85ch). Compare with the
+    // resolved cap, so the check does not depend on which serif font the system has.
+    const cap = await page
+      .locator('.body')
+      .evaluate((el) => parseFloat(getComputedStyle(el).maxWidth));
+    assert.ok(Number.isFinite(cap), 'Wide text has a readable cap');
+    assert.ok(
+      Math.abs(wide.width - Math.min(parent.width, cap)) <= 2,
+      'Wide text fills the column',
+    );
+    assert.ok(cap < parent.width, 'On this 2560px window the line-length cap applies');
     assert.equal(await page.locator('.back-link').getAttribute('href'), '/?page=2&perPage=24');
     await page.locator('[data-story-copy]').click();
     assert.equal(await page.evaluate(() => window.copiedLink), base + '/posts/solo');
@@ -302,7 +302,9 @@ const { server } = require('../src/server');
     await context.close();
   } finally {
     if (browser) await browser.close();
+    server.closeAllConnections();
     await new Promise((r) => server.close(r));
+    fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
   }
 })().catch((e) => {
   console.error(e);

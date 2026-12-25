@@ -19,7 +19,7 @@ tmp/
 *.bak
 *.bak.*
 
-# Private migration archives and TLS keys
+# Private backups, archives and TLS keys
 backups/
 *.tar
 *.tar.gz
