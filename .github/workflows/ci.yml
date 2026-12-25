@@ -1,0 +1,176 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        # 26 is the runtime of the production image; 22 is the oldest supported version.
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  # The same browser checks in the three engines of today's browsers: Chrome and
+  # Edge, Firefox, and Safari. Each engine runs to the end, also when another fails.
+  browser:
+    runs-on: ubuntu-24.04
+    # Longer than the unit tests: Firefox and WebKit need Ubuntu packages, which a
+    # slow mirror can delay by several minutes.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER_ENGINE: ${{ matrix.browser }}
+      # Chromium uses the runner's own Chrome, so it needs no extra packages.
+      BROWSER_EXECUTABLE: ${{ matrix.browser == 'chromium' && '/usr/bin/google-chrome' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Check runner browser
+        if: matrix.browser == 'chromium'
+        run: google-chrome --version
+      # Firefox and WebKit need packages of Ubuntu. The runner asks a nearby mirror
+      # first, and that one can crawl until the job runs out of time. The second try
+      # skips it and uses Ubuntu's own servers; apt keeps what is already installed.
+      # As root, so that timeout can stop apt.
+      - name: Install the system packages of the browser
+        if: matrix.browser != 'chromium'
+        run: |
+          packages() {
+            sudo env "PATH=$PATH" timeout --kill-after=10 "$1" npx playwright install-deps "$BROWSER_ENGINE"
+          }
+          if ! packages 150; then
+            echo "::warning::The nearby Ubuntu mirror failed or was too slow; trying the servers of Ubuntu itself."
+            sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+            packages 240
+          fi
+      # The browser comes from Playwright itself, in the version that matches the
+      # package in package-lock.json.
+      - name: Install the browser
+        if: matrix.browser != 'chromium'
+        run: npx playwright install "$BROWSER_ENGINE"
+      - name: Browser regression checks
+        run: npm run test:browser
+
+  # The real Compose image: empty-volume rejection, non-root startup, persistence and
+  # writes in the hardened container, the Apache vhost, log rotation and memory use.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SESSION_SECRET: container-test-secret-not-a-production-secret-64-characters-long
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Validate and build the Coolify Compose image
+        run: |
+          docker compose config --quiet
+          docker compose build
+      - name: Reject an empty migration and import a representative data directory
+        run: |
+          sudo install -d -m 0700 -o 1000 -g 1000 /srv/hyperpedia/data
+          if docker compose run --rm -T --no-deps hyperpedia node scripts/check-data.js; then
+            echo 'An empty migrated volume must not be accepted.' >&2
+            exit 1
+          fi
+          sudo env DATA_DIR=/srv/hyperpedia/data REQUIRE_EXISTING_DATA=false "$(command -v node)" <<'JS'
+          const s = require('./src/store');
+          s.saveAdmin('migration-admin', 'original-migration-password');
+          s.savePosts([{id:'migration-story', title:'Original story', body:'Original text', replies:[{body:'Original reply'}]}]);
+          s.recordPostRead('migration-story');
+          s.flushReadMetrics();
+          JS
+          sudo chown -R 1000:1000 /srv/hyperpedia/data
+          docker compose create hyperpedia
+          container_image="$(docker compose images -q hyperpedia)"
+          test "$(docker image inspect --format '{{.Config.User}}' "$container_image")" = node
+          docker compose up -d
+      - name: Check non-root startup, original login and persistence after restart
+        run: node scripts/check-container.js
+      - name: Verify Apache TLS and trusted Cloudflare forwarding
+        run: node scripts/check-apache.js
+      - name: Verify private log rotation and bounded retention
+        run: node scripts/check-logrotate.js
+      - name: Search and edit a larger archive within the container memory limit
+        run: |
+          container_image="$(docker compose images -q hyperpedia)"
+          docker run --rm --memory=512m --network=none \
+            --env NODE_OPTIONS=--max-old-space-size=256 \
+            --mount "type=bind,src=$PWD/scripts/benchmark-archive.js,dst=/app/scripts/benchmark-archive.js,readonly" \
+            "$container_image" node scripts/benchmark-archive.js 6000 --edits
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --tail=60
+      - name: Remove test containers
+        if: always()
+        run: docker compose down
+
+  # Production deploys only after every check above passed on main. Coolify builds and
+  # runs the image itself; its own auto-deploy on push stays off, so a push alone never
+  # reaches production. Coolify's deploy endpoint takes POST and cannot name a commit:
+  # it deploys the branch as it is at that moment. So the job deploys only while the
+  # commit these checks tested is still the tip of main; when main has moved on, the
+  # newer commit's own run deploys it once its checks pass. The token goes to curl on
+  # standard input, not on its command line, and curl's own messages stay unseen: on a
+  # failure they name the host, and these logs are public.
+  deploy:
+    needs: [test, browser, container]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # The environment holds the Coolify secrets and lets only main use them.
+    environment:
+      name: production
+      url: https://hyperpedia.app
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Ask Coolify to deploy to production
+        env:
+          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : "${COOLIFY_WEBHOOK:?The production environment has no COOLIFY_WEBHOOK secret}"
+          : "${COOLIFY_TOKEN:?The production environment has no COOLIFY_TOKEN secret}"
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::notice::main moved on to ${tip:0:7}; its own CI run deploys it once its checks pass."
+            exit 0
+          fi
+          printf 'Authorization: Bearer %s\n' "$COOLIFY_TOKEN" |
+            curl --request POST --fail --silent --max-time 60 --user-agent hyperpedia-ci \
+              --header @- --output /dev/null "$COOLIFY_WEBHOOK" 2>/dev/null || {
+            echo "Coolify did not accept the deployment (curl exit code $?)."
+            exit 1
+          }
