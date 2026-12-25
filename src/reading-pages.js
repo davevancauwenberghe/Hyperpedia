@@ -80,7 +80,14 @@ function createReadingPages({ layout, send, redirect, requireAdmin, getSiteUrl, 
     ) {
       const routes = availablePaths(allPosts(), store);
       if (pathname === '/leesroutes')
-        send(res, layout('Leesroutes', ui.pathsPage(routes), options));
+        send(
+          res,
+          layout('Leesroutes', ui.pathsPage(routes), {
+            ...options,
+            description:
+              'Kies een leesroute: een kleine verzameling herkenbare verhalen binnen één thema, zoals hyperventilatie, angst of stress.',
+          }),
+        );
       else {
         const route = routes.find(
           (route) => route.id === decodeURIComponent(pathname.split('/').pop()),
@@ -89,7 +96,7 @@ function createReadingPages({ layout, send, redirect, requireAdmin, getSiteUrl, 
         else
           send(
             res,
-            layout(route.title, ui.pathPage(route), {
+            layout(`Leesroute: ${route.title}`, ui.pathPage(route), {
               ...options,
               description: route.description,
             }),

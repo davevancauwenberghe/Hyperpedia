@@ -621,18 +621,12 @@ test('public pages expose SEO metadata, structured data, robots, and sitemap URL
       ),
     );
     assert.match(loginHtml, /<meta name="robots" content="noindex, nofollow">/);
-    assert.match(
-      loginHtml,
-      new RegExp(
-        `<link rel="canonical" href="${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/login">`,
-      ),
-    );
-    assert.match(
-      labelHtml,
-      /<link rel="canonical" href="http:\/\/127\.0\.0\.1:[0-9]+\/\?label=hartkloppingen">/,
-    );
+    // Pages kept out of the index name no canonical, so noindex never points at another page.
+    assert.doesNotMatch(loginHtml, /rel="canonical"/);
+    assert.match(labelHtml, /<meta name="robots" content="noindex, follow">/);
+    assert.doesNotMatch(labelHtml, /rel="canonical"/);
     assert.match(searchHtml, /<meta name="robots" content="noindex, follow">/);
-    assert.match(searchHtml, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:[0-9]+\/">/);
+    assert.doesNotMatch(searchHtml, /rel="canonical"/);
     assert.match(robotsText, /Sitemap: http:\/\/127\.0\.0\.1:/);
     assert.match(sitemapXml, /<loc>http:\/\/127\.0\.0\.1:[0-9]+\/posts\/post-1<\/loc>/);
   } finally {
@@ -1027,8 +1021,11 @@ test('adaptive page sizes fill complete rows while sitemap and default URLs stay
     );
     assert.equal((await fetch(base + '/?perPage=100000', { redirect: 'manual' })).status, 308);
     const sitemap = await (await fetch(base + '/sitemap.xml')).text();
-    assert.doesNotMatch(sitemap, /perPage/);
-    assert.match(sitemap, /\?page=4/);
+    // Archive pages stay reachable through their links, but only content pages are listed.
+    assert.doesNotMatch(sitemap, /perPage|\?page=|\?label=/);
+    const pageFour = await (await fetch(base + '/?page=4')).text();
+    assert.match(pageFour, /robots" content="index, follow/);
+    assert.match(pageFour, /<link rel="canonical" href="[^"]+\/\?page=4">/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

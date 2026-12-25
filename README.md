@@ -33,6 +33,15 @@ Production deploys from CI, not from Coolify's own auto-deploy, so only a commit
 
 The Apache vhost uses `mod_remoteip` with only Cloudflare's published proxy addresses and sends HSTS over HTTPS. Hyperpedia has its own log folder and a daily rotation of about two weeks; the access log contains no search terms, referrers or browser identification.
 
+### Search engines
+
+`SITE_URL=https://hyperpedia.app` makes every other host or protocol (www, http) redirect there with 308, and is the base for canonical links, the sitemap and `robots.txt`. A trailing slash redirects to the address without it.
+
+- **Indexed:** the home page and its numbered pages (`?page=2`, each with its own canonical), the reading routes (`/leesroutes` and every route) and every story (`/posts/<id>`).
+- **Kept out of the index (`noindex, follow`, no canonical):** theme filters (`?label=`), search results (`?q=`), page-size variants (`?perPage=`), the reading list, privacy, attribution pages (`/bronvermelding/…`), login and administration. Search Console lists these under *Excluded by 'noindex' tag*; that is intended.
+- **Sitemap:** `/sitemap.xml` lists the home page, the reading routes and every story with its last change. It is built from the live archive, so new stories appear without a rebuild. Submit it once in Search Console for the `hyperpedia.app` property.
+- *Page with redirect* for `http://` and `www.` addresses and *Alternate page with proper canonical tag* for story links with `?from=` or `?route=` are expected as well.
+
 ## Running locally
 
 ```bash

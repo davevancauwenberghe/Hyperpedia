@@ -265,6 +265,11 @@ async function handler(req, res) {
     return send(res, 'ok\n', 200, 'text/plain; charset=utf-8');
   }
   if (redirectToCanonicalOrigin(req, res)) return;
+  // One address per page: /leesroutes/ and /posts/id/ move to the address without the slash.
+  // Only a single leading slash qualifies, so "//host/" never becomes an off-site redirect.
+  const withoutSlash = pathname.replace(/\/+$/, '');
+  if (method === 'GET' && withoutSlash !== pathname && /^\/[^/]/.test(withoutSlash))
+    return redirect(res, withoutSlash + req.urlObj.search, 308);
   res.setHeader('Cache-Control', 'no-cache');
   if (
     pathname.startsWith('/admin') ||
@@ -341,7 +346,7 @@ async function handler(req, res) {
     (pathname === '/sitemap.xml' || /^\/sitemaps\/[1-9]\d*\.xml$/.test(pathname))
   ) {
     const archive = allPosts();
-    const sitemap = sitemapDocuments(archive, getSiteUrl(req), POSTS_PER_PAGE, [
+    const sitemap = sitemapDocuments(archive, getSiteUrl(req), [
       '/leesroutes',
       ...availablePaths(archive).map((route) => readingUi.pathUrl(route)),
     ]);
@@ -416,15 +421,17 @@ async function handler(req, res) {
               : Math.floor(((page - 1) * perPage) / POSTS_PER_PAGE) + 1,
         }),
         siteUrl: getSiteUrl(req),
+        // Theme filters repeat the home page around a filtered list; the reading routes give each
+        // theme its own indexable page. Filters stay crawlable but out of the index.
         robots:
-          q || !totalPosts || perPage !== POSTS_PER_PAGE ? 'noindex, follow' : 'index, follow',
+          q || label || !totalPosts || perPage !== POSTS_PER_PAGE
+            ? 'noindex, follow'
+            : 'index, follow',
         structuredData: homepageStructuredData(visiblePosts, req),
       }),
     );
   }
-  if (method === 'GET' && /^\/posts\/[^/]+\/?$/.test(pathname)) {
-    if (pathname.endsWith('/'))
-      return redirect(res, pathname.slice(0, -1) + req.urlObj.search, 308);
+  if (method === 'GET' && /^\/posts\/[^/]+$/.test(pathname)) {
     const id = decodeURIComponent(pathname.split('/').pop());
     const archive = allPosts();
     const post = getPost(id);

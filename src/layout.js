@@ -23,6 +23,9 @@ const layout = (
   const robotDirectives =
     robots === 'index, follow' ? `${robots}, max-image-preview:large` : robots;
   const canonicalUrl = new URL(canonicalPath, siteUrl).toString();
+  // A page kept out of the index names no canonical: noindex together with a canonical that
+  // points elsewhere sends search engines conflicting signals.
+  const indexable = !/noindex/.test(robots);
   const metaDescription = escapeHtml(description);
   const safeTitle = escapeHtml(`${title} · Hyperpedia`);
   return `<!doctype html>
@@ -46,8 +49,7 @@ const layout = (
   <link rel="manifest" href="${assetUrl('site.webmanifest')}">
   <meta name="robots" content="${escapeHtml(robotDirectives)}">
   <link rel="describedby" href="${escapeHtml(new URL('/llms.txt', siteUrl).href)}" type="text/plain">
-  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
-  <meta property="og:locale" content="nl_BE">
+${indexable ? `  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` : ''}  <meta property="og:locale" content="nl_BE">
   <meta property="og:site_name" content="Hyperpedia">
   <meta property="og:title" content="${safeTitle}">
   <meta property="og:description" content="${metaDescription}">

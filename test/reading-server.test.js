@@ -85,6 +85,30 @@ test('personal library, paths, author URLs and protected path editing preserve t
     assert.doesNotMatch(routeHtml, /data-bookmark=/);
     assert.equal((routeHtml.match(/class="path-number"/g) || []).length, 5);
     assert.match(routeHtml, /5 verhalen · 1 min leestijd/);
+    assert.match(routeHtml, /<title>Leesroute: ademhaling · Hyperpedia<\/title>/);
+    assert.match(routeHtml, /<link rel="canonical" href="[^"]+\/leesroutes\/[^"]+">/);
+    // A trailing slash moves to the one address instead of answering 404.
+    for (const [from, to] of [
+      ['/leesroutes/', '/leesroutes'],
+      [`${routeUrl}/?bron=test`, `${routeUrl}?bron=test`],
+      ['/posts/post-0//', '/posts/post-0'],
+    ]) {
+      const moved = await fetch(base + from, { redirect: 'manual' });
+      assert.equal(moved.status, 308, from);
+      assert.equal(moved.headers.get('location'), to, from);
+    }
+    // Raw request paths that start with two slashes never turn into an off-site redirect.
+    for (const raw of ['//example.com/', '//example.com/leesroutes/', '/\\example.com/']) {
+      const location = await new Promise((resolve, reject) =>
+        require('node:http')
+          .get({ host: '127.0.0.1', port: server.address().port, path: raw }, (response) => {
+            response.resume();
+            resolve(response.headers.location || '');
+          })
+          .on('error', reject),
+      );
+      assert.ok(!location || /^\/[^/\\]/.test(location), `${raw} -> ${location}`);
+    }
     assert.match(routeHtml, /Ellen · 1 min leestijd/);
     assert.doesNotMatch(routeHtml + home, /jouw tempo/);
     const inRoute = await (await fetch(`${base}/posts/post-0?route=${routeId}`)).text();

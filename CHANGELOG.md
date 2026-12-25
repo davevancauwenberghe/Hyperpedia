@@ -5,6 +5,15 @@
 - List stories added from now on first in "Alle verhalen", newest on top, so a new story opens page 1 and moves down as more arrive. The stories that were already in the archive keep their alphabetical order after them. Search results still rank by relevance.
 - Mark a story with a "Nieuw" label on its card for two weeks after it was added. Theme chips on cards take the same shape, so only the colour sets the label apart.
 
+### Search engines
+
+- Keep theme filters (`?label=`) out of the index. They repeated the home page around a filtered list, so search engines saw near-duplicates of the home page; the reading routes give each theme its own indexable page.
+- Name no canonical on pages that are noindex. Search results and page-size variants said "noindex" while pointing their canonical at the home page, which sends conflicting signals.
+- List only the home page, the reading routes and the stories in the sitemap; numbered archive pages and theme filters stay reachable through their links.
+- Redirect a trailing slash on any path (such as `/leesroutes/`) to the address without it, instead of a 404 on some paths. Paths that start with two slashes never redirect off-site.
+- Title reading-route pages "Leesroute: …" and give the route overview its own description.
+- Document what is indexed and what Search Console is expected to report in the README.
+
 ### Consistent interface
 
 - Make the login error readable in the dark theme; it showed light text on a pale pink box (contrast 1.6:1, now checked in every browser engine). Remove the unused flash messages that had the same fixed colours.

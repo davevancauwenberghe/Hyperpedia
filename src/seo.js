@@ -10,35 +10,21 @@ function isoDate(value) {
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
-function archivePath(label = '', page = 1) {
-  const params = new URLSearchParams();
-  if (label) params.set('label', label);
-  if (page > 1) params.set('page', String(page));
-  return params.size ? `/?${params}` : '/';
-}
-
 // Build from the live store, so publishing and editing require no sitemap rebuild.
-function sitemapDocuments(posts, siteUrl, perPage = 18, extraPaths = []) {
+// Only indexable pages with their own content are listed: the home page, the reading routes
+// and every story. Archive pages 2 and up stay reachable through the pagination links, and
+// theme filters are noindex, so neither belongs in the sitemap.
+function sitemapDocuments(posts, siteUrl, extraPaths = []) {
   const entries = new Map();
   const add = (loc, lastmod) => entries.set(loc, { loc, lastmod });
-  const labels = new Map();
-  const addArchive = (label, count) => {
-    for (let page = 1; page <= Math.max(1, Math.ceil(count / perPage)); page++) {
-      // Daily selections and pagination can change independently of post timestamps.
-      add(archivePath(label, page));
-    }
-  };
-  addArchive('', posts.length);
+  // The daily selection changes the home page independently of post timestamps: no lastmod.
+  add('/');
   for (const path of extraPaths) add(path);
-  for (const post of posts) {
+  for (const post of posts)
     add(
       `/posts/${encodeURIComponent(post.id)}`,
       isoDate(post.updated_at) || isoDate(post.created_at),
     );
-    for (const label of new Set(post.labels || [])) labels.set(label, (labels.get(label) || 0) + 1);
-  }
-  for (const [label, count] of [...labels].sort(([a], [b]) => a.localeCompare(b, 'nl')))
-    addArchive(label, count);
   const chunks = [[]];
   let bytes = 0;
   for (const { loc, lastmod } of entries.values()) {
