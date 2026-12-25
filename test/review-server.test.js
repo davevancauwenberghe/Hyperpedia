@@ -624,3 +624,40 @@ test('stories added by an administrator open the archive list with a "Nieuw" lab
   );
   assert.deepEqual(labelled, [true, true, false, false, false]);
 });
+
+test('a new story with a title already in the archive asks for confirmation and keeps the form', async (t) => {
+  const { store, base, cookie } = await fixture(t, [
+    { id: 'bestaand', title: 'Kortademig na het sporten', author: 'Anna', body: 'Oud verhaal' },
+  ]);
+  const add = (fields) =>
+    fetch(base + '/admin/posts', {
+      method: 'POST',
+      headers: { cookie },
+      body: new URLSearchParams({ author: 'Lezer', body: 'Een <nieuw> verhaal.', ...fields }),
+      redirect: 'manual',
+    });
+  // Case, accents, spacing and punctuation do not make a title different.
+  const blocked = await add({ title: '  KORTADÉMIG na  het sporten! ', labels: 'adem, sport' });
+  assert.equal(blocked.status, 409);
+  const html = await blocked.text();
+  assert.match(html, /class="duplicate-warning field-wide" role="alert"/);
+  assert.match(
+    html,
+    /<a href="\/posts\/bestaand" target="_blank" rel="noopener">Kortademig na het sporten/,
+  );
+  assert.match(html, /name="allowDuplicateTitle" value="yes"/);
+  assert.match(html, /value=" {2}KORTADÉMIG na {2}het sporten! "/);
+  assert.match(html, /value="adem, sport"/);
+  assert.match(html, /Een &lt;nieuw&gt; verhaal\.<\/textarea>/);
+  assert.match(html, /robots" content="noindex, nofollow"/);
+  assert.equal(store.allPosts().length, 1);
+  // Ticking the box adds it anyway; a different title never asks.
+  const allowed = await add({ title: 'Kortademig na het sporten', allowDuplicateTitle: 'yes' });
+  assert.equal(allowed.status, 302);
+  assert.equal((await add({ title: 'Kortademig na het zwemmen' })).status, 302);
+  assert.equal(store.allPosts().length, 3);
+  // A just-added story marks its page, so the browser can drop its "Nieuw" label once read.
+  const page = await (await fetch(base + allowed.headers.get('location'))).text();
+  assert.match(page, /data-new-story="[^"]+"/);
+  assert.doesNotMatch(await (await fetch(base + '/posts/bestaand')).text(), /data-new-story/);
+});

@@ -15,6 +15,12 @@ function normalizeSearch(text) {
 // Stories already in the archive when newest-first ordering arrived (v0.9.0) keep their
 // alphabetical order. Everything added from then on comes first, newest on top, and carries
 // a "Nieuw" label for its first two weeks.
+// Two titles count as the same when they differ only in case, accents, spacing or punctuation:
+// "Kortademig" and "kortademig!" are one title.
+function titleKey(title) {
+  return normalizeSearch(title).replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 const NEWEST_FIRST_SINCE = Date.parse('2026-12-25T00:00:00Z');
 const NEW_FOR_MS = 14 * 24 * 60 * 60 * 1000;
 function addedAt(post) {
@@ -117,4 +123,5 @@ module.exports = {
   pageSize,
   archiveIndex,
   isNewStory,
+  titleKey,
 };

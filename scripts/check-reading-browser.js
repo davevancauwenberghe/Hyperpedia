@@ -523,6 +523,68 @@ async function run() {
     assert.match(await plainPage.locator('noscript').textContent(), /JavaScript is uitgeschakeld/);
     console.log('Unavailable storage and no-JavaScript reading: passed');
     await plain.close();
+    // "Nieuw" disappears once a story is opened: for this session without consent, and for later
+    // visits as well with consent. The server keeps showing it to everyone else.
+    const added = new Date().toISOString();
+    store.savePosts([
+      ...store.allPosts(),
+      {
+        id: 'story-new',
+        title: 'Een nieuw verhaal',
+        author: 'Nieuwe naam',
+        body: 'Net toegevoegd.',
+        labels: ['onrust'],
+        replies: [],
+        created_at: added,
+        updated_at: added,
+      },
+    ]);
+    const newBadge = '.stories-index [data-story-id="story-new"] .new-badge';
+    const visitor = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const reader = await visitor.newPage();
+    reader.on('pageerror', (error) => errors.push(error.message));
+    await reader.goto(base);
+    await reader.locator('[data-consent-reject]').click();
+    assert.equal(await reader.locator(newBadge).count(), 1);
+    await reader.goto(base + '/posts/story-new');
+    // Back to the list, possibly from the back/forward cache: the label is gone.
+    await reader.goBack();
+    await reader.locator(newBadge).waitFor({ state: 'detached' });
+    await reader.goto(base);
+    assert.equal(await reader.locator(newBadge).count(), 0);
+    // Pagination that fetches another page replaces the whole archive section; the label stays
+    // gone when the first page comes back.
+    await reader.locator('[data-page-links] a.page-link').last().click();
+    await reader.waitForURL(/[?&]page=/);
+    await reader.locator('[data-page-links] a.page-link', { hasText: /^1$/ }).click();
+    await reader.waitForURL((url) => !url.searchParams.has('page'));
+    await reader.locator('.stories-index [data-story-id="story-new"]').waitFor();
+    assert.equal(await reader.locator(newBadge).count(), 0);
+    // A new tab is a new session; without consent nothing was kept.
+    const laterTab = await visitor.newPage();
+    await laterTab.goto(base);
+    assert.equal(await laterTab.locator(newBadge).count(), 1);
+    await visitor.close();
+    const consenting = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const first = await consenting.newPage();
+    await first.goto(base);
+    await first.locator('[data-consent-accept]').click();
+    assert.equal(await first.locator(newBadge).count(), 1);
+    // Opening the story in another tab drops the label in this one without a reload.
+    const second = await consenting.newPage();
+    await second.goto(base + '/posts/story-new');
+    await first.locator(newBadge).waitFor({ state: 'detached' });
+    const later = await consenting.newPage();
+    await later.goto(base);
+    await later.locator('[data-post-grid]').waitFor();
+    assert.equal(await later.locator(newBadge).count(), 0);
+    assert.match(
+      await later.evaluate(() => localStorage.getItem('hyperpedia-seen-v1')),
+      /"story-new":\d+/,
+    );
+    await consenting.close();
+    assert.deepEqual(errors, []);
+    console.log('"Nieuw" until opened, per session or with consent across visits: passed');
     await context.close();
   } finally {
     if (browser) await browser.close();

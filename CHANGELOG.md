@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2 — 2026-12-25
+
+- Adding a story whose title is already in the archive (ignoring case, accents, spacing and punctuation) shows the existing story and keeps the form filled in. Tick *Toch toevoegen* when it really is another story with the same title.
+- The "Nieuw" label disappears for a visitor once they open the story, and still after two weeks for everyone. The browser keeps only the IDs of opened new stories, for at most 15 days: for the session without consent, across visits with the reading-preferences consent. Withdrawing consent forgets the list; nothing is sent to the server. The privacy page lists both storage keys.
+
 ## 0.9.1 — 2026-12-25
 
 - Apache: `retry=0` on the proxy, so after a deployment restarts the app the next request reaches it again; the default kept answering 503 for a minute. Meanwhile visitors and crawlers get a short Dutch notice with `Retry-After: 30`.

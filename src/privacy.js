@@ -19,7 +19,7 @@ function privacyPage() {
     <div class="privacy-layout">
       <section class="panel" aria-labelledby="privacy-choices-title"><h2 id="privacy-choices-title">Jouw keuzes</h2>
         <form class="privacy-form" data-privacy-form hidden><fieldset><legend class="visually-hidden">Wat mogen we onthouden?</legend>
-          <label class="privacy-option"><input type="checkbox" name="preferences"><span><strong>Leesvoorkeuren onthouden</strong><span>Bewaar je thema en leesinstellingen voor volgende bezoeken, alleen in deze browser. Zonder toestemming gelden ze voor deze browsersessie.</span></span></label>
+          <label class="privacy-option"><input type="checkbox" name="preferences"><span><strong>Leesvoorkeuren onthouden</strong><span>Bewaar je thema, leesinstellingen en welke nieuwe verhalen je al opende voor volgende bezoeken, alleen in deze browser. Zonder toestemming gelden ze voor deze browsersessie.</span></span></label>
           <label class="privacy-option"><input type="checkbox" name="statistics"><span><strong>Anonieme verhaaltelling</strong><span>Tel een geopend verhaal mee. Alleen een totaal per verhaal, zonder bezoekersprofiel of leesgeschiedenis.</span></span></label>
         </fieldset><p class="privacy-choice-note">Je keuze geldt één jaar. Je kunt deze hier altijd wijzigen of intrekken. Lezen en je leeslijst blijven beschikbaar.</p><div class="consent-actions"><button type="submit">Keuze opslaan</button><button class="secondary" type="button" data-consent-reject>Alles weigeren</button></div><p class="action-feedback" role="status" data-privacy-status></p></form>
         <noscript><p>JavaScript is uitgeschakeld. Optionele opslag en verhaaltellingen staan uit. Eerdere keuzes kun je wissen via de websitegegevens van je browser.</p></noscript>
@@ -27,7 +27,7 @@ function privacyPage() {
       <section class="panel privacy-overview" aria-labelledby="privacy-summary-title"><h2 id="privacy-summary-title">Goed om te weten</h2>
         <p><strong>Je leeslijst is van jou.</strong> Bewaarde verhalen blijven maximaal één jaar in deze browser en dit browserprofiel. Ze worden niet naar de server gestuurd of gesynchroniseerd. <a href="/leeslijst">Beheer je leeslijst</a>.</p>
         <p><strong>Je houdt de controle.</strong> Alles weigeren verwijdert voorkeuren voor volgende bezoeken. Je huidige sessie en leeslijst blijven bruikbaar. Websitegegevens wissen verwijdert ook je leeslijst en privacykeuze.</p>
-        <p><strong>Geen persoonlijke leesgeschiedenis.</strong> Hyperpedia houdt geen leespositie, voortgang of profiel van je bezoeken bij.</p>
+        <p><strong>Geen persoonlijke leesgeschiedenis.</strong> Hyperpedia houdt geen leespositie, voortgang of profiel van je bezoeken bij. Alleen om het label “Nieuw” weg te halen, onthoudt je browser welke nieuwe verhalen je opende: hooguit twee weken, en nooit op de server.</p>
         ${controller || contactUrl ? `<div class="privacy-contact">${controller ? `<p>Beheerder: ${e(controller)}</p>` : ''}${contactUrl ? `<p>Vragen over privacy of een archiefbijdrage? <a href="${e(contactUrl)}">Neem contact op</a>.</p>` : ''}</div>` : ''}
       </section>
     </div>
@@ -37,6 +37,8 @@ function privacyPage() {
         <tr><th scope="row"><code>hyperpedia-consent-v1</code></th><td>Noodzakelijk: je privacykeuze in deze browser</td><td>Eén jaar vanaf je keuze</td></tr>
         <tr><th scope="row"><code>hyperpedia-preferences-v1</code></th><td>Optioneel: leesvoorkeuren in deze browser</td><td>Tot toestemming vervalt of wordt ingetrokken</td></tr>
         <tr><th scope="row"><code>hyperpedia-session-preferences-v1</code></th><td>Functioneel: leesvoorkeuren voor deze sessie</td><td>Deze browsersessie</td></tr>
+        <tr><th scope="row"><code>hyperpedia-seen-v1</code></th><td>Optioneel: welke nieuwe verhalen je al opende, zodat “Nieuw” verdwijnt</td><td>Hooguit 15 dagen per verhaal, tot toestemming vervalt of wordt ingetrokken</td></tr>
+        <tr><th scope="row"><code>hyperpedia-session-seen-v1</code></th><td>Functioneel: geopende nieuwe verhalen voor deze sessie</td><td>Deze browsersessie, hooguit 15 dagen per verhaal</td></tr>
         <tr><th scope="row"><code>hyperpedia-reading-v2</code></th><td>Functioneel: zelf bewaarde verhalen in deze browser</td><td>Eén jaar per verhaal</td></tr>
         <tr><th scope="row"><code>hyperpedia-shell-*</code></th><td>Functioneel: offline-scherm en publieke opmaak van de geïnstalleerde webapp</td><td>Tot een app-update of websitegegevens wissen</td></tr>
         <tr><th scope="row"><code>hyperpedia_session</code></th><td>Noodzakelijk: beveiligde cookie voor beheerlogin</td><td>Deze sessie; zeven dagen bij zelf gekozen aangemeld blijven</td></tr>

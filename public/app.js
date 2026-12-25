@@ -182,3 +182,37 @@ if (routeReplies) {
     routeReplies.open = true;
   });
 }
+
+// "Nieuw" disappears for stories this browser has opened (see storage.js); after two weeks the
+// server stops showing it to everyone. Cards added later by pagination are checked as well.
+const openedStory = document.querySelector('[data-new-story]');
+if (openedStory) window.hyperpediaStorage.markSeen(openedStory.dataset.newStory);
+const hideSeenBadges = (root) => {
+  const badges = root.querySelectorAll('.new-badge');
+  if (!badges.length) return;
+  const seen = window.hyperpediaStorage.seenStories();
+  for (const badge of badges)
+    if (seen.has(badge.closest('[data-story-id]')?.dataset.storyId)) badge.remove();
+};
+hideSeenBadges(document);
+// Going back to a list restores it from the back/forward cache without running scripts again.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) hideSeenBadges(document);
+});
+// A story opened in another tab (shared only with consent) updates this list right away, and a
+// tab that comes back into view checks again in case it missed the change.
+window.addEventListener('storage', (event) => {
+  if (event.key === window.hyperpediaStorage.seenKey || event.key === null)
+    hideSeenBadges(document);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') hideSeenBadges(document);
+});
+// Pagination may replace the whole archive section after a fetch, so watch its stable parent
+// rather than one grid.
+const archiveRoot = document.querySelector('[data-post-grid]')?.closest('main');
+if (archiveRoot)
+  new MutationObserver(() => hideSeenBadges(archiveRoot)).observe(archiveRoot, {
+    childList: true,
+    subtree: true,
+  });

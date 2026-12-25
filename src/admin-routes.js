@@ -4,6 +4,7 @@ const { layout } = require('./layout');
 const { send, redirect } = require('./http');
 const { getSiteUrl } = require('./origin');
 const { escapeHtml } = require('./html');
+const { titleKey } = require('./archive');
 const { version: APP_VERSION } = require('../package.json');
 const {
   loginPage,
@@ -185,6 +186,23 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
     if (method === 'POST' && pathname === '/admin/posts') {
       if (requireAdmin(req, res)) return;
       const body = await collect(req);
+      // A title already in the archive (ignoring case, accents and punctuation) asks for
+      // confirmation first, so the same story is not imported twice. The form keeps its text.
+      const key = titleKey(body.title);
+      const duplicates =
+        key && body.allowDuplicateTitle !== 'yes'
+          ? allPosts().filter((post) => titleKey(post.title) === key)
+          : [];
+      if (duplicates.length)
+        return send(
+          res,
+          layout('Titel bestaat al', adminPostForm(null, { values: body, duplicates }), {
+            admin: true,
+            robots: 'noindex, nofollow',
+            siteUrl: getSiteUrl(req),
+          }),
+          409,
+        );
       const posts = postsForEdit(null);
       const id = crypto.randomBytes(6).toString('base64url');
       const timestamp = new Date().toISOString();

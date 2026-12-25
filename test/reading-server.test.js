@@ -56,6 +56,8 @@ test('personal library, paths, author URLs and protected path editing preserve t
     assert.match(privacy, /één jaar/);
     assert.match(privacy, /hyperpedia-consent-v1/);
     assert.match(privacy, /hyperpedia_session/);
+    assert.match(privacy, /hyperpedia-seen-v1/);
+    assert.match(privacy, /hyperpedia-session-seen-v1/);
     for (const author of [schema.author, schema.comment[0].author]) {
       assert.ok(author.url.startsWith(base + '/bronvermelding/'));
       const attribution = await fetch(author.url);

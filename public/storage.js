@@ -4,6 +4,12 @@
   const consentKey = 'hyperpedia-consent-v1';
   const preferenceKey = 'hyperpedia-preferences-v1';
   const sessionKey = 'hyperpedia-session-preferences-v1';
+  // Which new stories this browser opened, so their "Nieuw" label can go. Only story IDs and
+  // when they were opened, for at most 15 days (the label itself lasts 14). Durable only with
+  // the preferences consent, otherwise for this browser session.
+  const seenKey = 'hyperpedia-seen-v1';
+  const sessionSeenKey = 'hyperpedia-session-seen-v1';
+  const SEEN_FOR = 15 * 24 * 60 * 60 * 1000;
   const allowed = {
     theme: ['light', 'dark'],
     'reading-size': ['normal', 'large', 'extra'],
@@ -45,13 +51,43 @@
         ([key, option]) => Array.isArray(allowed[key]) && allowed[key].includes(option),
       ),
     );
+  const cleanSeen = (value) => {
+    const now = Date.now();
+    const entries = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    return Object.fromEntries(
+      Object.entries(entries)
+        .filter(
+          ([id, at]) =>
+            id.length > 0 &&
+            id.length <= 200 &&
+            Number.isFinite(at) &&
+            at <= now &&
+            now - at < SEEN_FOR,
+        )
+        .slice(-500),
+    );
+  };
+  // Reads also write back, so expired or malformed entries never stay past their 15 days.
+  const tidySeen = (area, key) => {
+    const seen = cleanSeen(read(area, key));
+    if (Object.keys(seen).length) write(area, key, seen);
+    else remove(area, key);
+    return seen;
+  };
+  // Withdrawing the preferences consent forgets everything it allowed to persist.
+  const forgetPreferences = () => {
+    remove('localStorage', preferenceKey);
+    remove('localStorage', seenKey);
+  };
   let choice = read('localStorage', consentKey);
   let ephemeralChoice = false;
   if (!validConsent(choice)) {
     choice = null;
     remove('localStorage', consentKey);
-    remove('localStorage', preferenceKey);
+    forgetPreferences();
   }
+  tidySeen('sessionStorage', sessionSeenKey);
+  if (choice?.preferences) tidySeen('localStorage', seenKey);
   let preferences = clean(read('sessionStorage', sessionKey));
   if (choice?.preferences)
     preferences = {
@@ -65,12 +101,12 @@
       const stored = read('localStorage', consentKey);
       choice = validConsent(stored) ? stored : null;
       if (!choice) remove('localStorage', consentKey);
-      if (!choice?.preferences) remove('localStorage', preferenceKey);
+      if (!choice?.preferences) forgetPreferences();
     }
     if (choice && !validConsent(choice)) {
       choice = null;
       remove('localStorage', consentKey);
-      remove('localStorage', preferenceKey);
+      forgetPreferences();
     }
     return choice;
   };
@@ -90,6 +126,24 @@
       write('sessionStorage', sessionKey, preferences);
       if (persistent) write('localStorage', preferenceKey, preferences);
     },
+    // The IDs of new stories this browser has opened.
+    seenKey,
+    seenStories() {
+      const durable =
+        consent()?.preferences && !ephemeralChoice ? tidySeen('localStorage', seenKey) : {};
+      return new Set(Object.keys({ ...tidySeen('sessionStorage', sessionSeenKey), ...durable }));
+    },
+    markSeen(id) {
+      if (typeof id !== 'string' || !id || id.length > 200) return;
+      const now = Date.now();
+      write(
+        'sessionStorage',
+        sessionSeenKey,
+        cleanSeen({ ...read('sessionStorage', sessionSeenKey), [id]: now }),
+      );
+      if (consent()?.preferences && !ephemeralChoice)
+        write('localStorage', seenKey, cleanSeen({ ...read('localStorage', seenKey), [id]: now }));
+    },
     choose(preferencesAllowed, statisticsAllowed) {
       const now = Date.now();
       if (consent()?.preferences)
@@ -107,8 +161,18 @@
       write('sessionStorage', sessionKey, preferences);
       const durable = write('localStorage', consentKey, choice);
       ephemeralChoice = !durable;
-      if (choice.preferences && durable) write('localStorage', preferenceKey, preferences);
-      else remove('localStorage', preferenceKey);
+      if (choice.preferences && durable) {
+        write('localStorage', preferenceKey, preferences);
+        // Stories opened earlier in this session stay marked once consent is given.
+        write(
+          'localStorage',
+          seenKey,
+          cleanSeen({
+            ...read('localStorage', seenKey),
+            ...read('sessionStorage', sessionSeenKey),
+          }),
+        );
+      } else forgetPreferences();
       window.dispatchEvent(new CustomEvent('hyperpedia:consent'));
       return durable;
     },
@@ -118,7 +182,7 @@
     const value = read('localStorage', consentKey);
     ephemeralChoice = false;
     choice = validConsent(value) ? value : null;
-    if (!choice?.preferences) remove('localStorage', preferenceKey);
+    if (!choice?.preferences) forgetPreferences();
     window.dispatchEvent(new CustomEvent('hyperpedia:consent'));
   });
 })();
