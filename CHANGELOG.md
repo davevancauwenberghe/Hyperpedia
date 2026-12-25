@@ -2,7 +2,7 @@
 
 ## 0.8.1 — 2026-12-25
 
-- Deploy production from CI: after a push to `main`, a `deploy` job calls Coolify's deploy webhook once the unit, browser and container checks have passed. The container checks moved into the same `CI` workflow, and Coolify's own auto-deploy should stay off.
+- Deploy production from CI: after a push to `main`, a `deploy` job calls Coolify's deploy webhook once the unit, browser and container checks have passed, and only while the tested commit is still the tip of `main`. The container checks moved into the same `CI` workflow, and Coolify's own auto-deploy should stay off.
 - Remove the Fly.io deployment history from GitHub and recreate the `production` environment for the Coolify secrets, limited to `main`.
 - Translate the README and package description to English; the site itself stays Dutch.
 

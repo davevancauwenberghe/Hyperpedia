@@ -136,7 +136,10 @@ jobs:
 
   # Production deploys only after every check above passed on main. Coolify builds and
   # runs the image itself; its own auto-deploy on push stays off, so a push alone never
-  # reaches production. Coolify's deploy endpoint takes POST. The token goes to curl on
+  # reaches production. Coolify's deploy endpoint takes POST and cannot name a commit:
+  # it deploys the branch as it is at that moment. So the job deploys only while the
+  # commit these checks tested is still the tip of main; when main has moved on, the
+  # newer commit's own run deploys it once its checks pass. The token goes to curl on
   # standard input, not on its command line, and curl's own messages stay unseen: on a
   # failure they name the host, and these logs are public.
   deploy:
@@ -156,9 +159,15 @@ jobs:
         env:
           COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           : "${COOLIFY_WEBHOOK:?The production environment has no COOLIFY_WEBHOOK secret}"
           : "${COOLIFY_TOKEN:?The production environment has no COOLIFY_TOKEN secret}"
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::notice::main moved on to ${tip:0:7}; its own CI run deploys it once its checks pass."
+            exit 0
+          fi
           printf 'Authorization: Bearer %s\n' "$COOLIFY_TOKEN" |
             curl --request POST --fail --silent --max-time 60 --user-agent hyperpedia-ci \
               --header @- --output /dev/null "$COOLIFY_WEBHOOK" 2>/dev/null || {

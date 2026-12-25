@@ -17,7 +17,7 @@ The Compose configuration runs Hyperpedia through Coolify behind an existing Apa
 
 ### Deploying
 
-Production deploys from CI, not from Coolify's own auto-deploy, so only a commit that passed every check reaches the site. After a push to `main`, the `deploy` job in `.github/workflows/ci.yml` waits for the unit, browser and container jobs and then calls Coolify's deploy webhook.
+Production deploys from CI, not from Coolify's own auto-deploy, so only a commit that passed every check reaches the site. After a push to `main`, the `deploy` job in `.github/workflows/ci.yml` waits for the unit, browser and container jobs and then calls Coolify's deploy webhook. Coolify's webhook cannot name a commit and deploys `main` as it is at that moment, so the job only calls it while the tested commit is still the tip of `main`; if `main` has moved on, the newer commit's own run deploys it once its checks pass.
 
 - In Coolify, turn **Auto Deploy** off for the resource, so a push alone deploys nothing.
 - In GitHub, the `production` environment (limited to `main`) holds two secrets: `COOLIFY_WEBHOOK`, the resource's deploy webhook URL, and `COOLIFY_TOKEN`, a Coolify API token allowed to deploy. Without them the `deploy` job fails and nothing is deployed.
