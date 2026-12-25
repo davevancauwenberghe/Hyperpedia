@@ -18,6 +18,10 @@ const paths = {
   print:
     '<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 12h.01"/>',
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  // "Ik herken dit": a soft heart that fills once you recognise a story.
+  recognize:
+    '<path class="icon-fill" d="M12 19.5c-5.2-3.6-8-6.6-8-10a4 4 0 0 1 8-1.6 4 4 0 0 1 8 1.6c0 3.4-2.8 6.4-8 10Z"/>',
 };
 function icon(name) {
   if (!Object.hasOwn(paths, name)) throw new Error(`Unknown icon: ${name}`);

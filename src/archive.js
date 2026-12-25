@@ -124,4 +124,5 @@ module.exports = {
   archiveIndex,
   isNewStory,
   titleKey,
+  normalizeSearch,
 };

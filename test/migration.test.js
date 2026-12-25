@@ -51,6 +51,7 @@ test('migration verification preserves a complete data copy, including the origi
       stories: 1,
       replies: 1,
       curatedRoutes: 0,
+      recognitions: 0,
       administrator: 'configured',
     });
     const login = run(

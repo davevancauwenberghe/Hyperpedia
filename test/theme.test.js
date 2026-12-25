@@ -226,3 +226,23 @@ test('the opened-story list keeps only valid, recent entries', () => {
   storage.markSeen(42);
   assert.equal(boot({ local }).storage.seenStories().size, 0);
 });
+
+test('recognised stories older than a year leave browser storage, not only the lookup', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const local = new Map([
+    [
+      'hyperpedia-recognized-v1',
+      JSON.stringify({ recent: Date.now() - day, old: Date.now() - 366 * day }),
+    ],
+  ]);
+  const storage = boot({ local }).storage;
+  assert.deepEqual(Object.keys(JSON.parse(local.get('hyperpedia-recognized-v1'))), ['recent']);
+  assert.equal(storage.recognized('recent'), true);
+  assert.equal(storage.recognized('old'), false);
+  local.set('hyperpedia-recognized-v1', JSON.stringify({ old: Date.now() - 366 * day }));
+  boot({ local });
+  assert.equal(local.has('hyperpedia-recognized-v1'), false);
+  // Recognising needs no consent: it is the reader's own choice, like the reading list.
+  storage.markRecognized('nieuw');
+  assert.equal(boot({ local }).storage.recognized('nieuw'), true);
+});

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 — 2026-12-25
+
+- **Ik herken dit.** A button at the end of every story, before the replies, with a soft heart icon that fills once you recognise the story. It counts once per reader: the browser remembers it (functional storage, like the reading list) and the server ignores a repeat from the same connection for a day, using keyed digests in memory only, with at most ten new recognitions a minute per connection. It works as a plain form without JavaScript. For the rest of the session the browser keeps the total it was shown, so a page Cloudflare cached before the click never shows a lower number. The total appears below the story ("12 lezers herkennen dit"), on story cards before the replies, and as a `LikeAction` count in the story's structured data.
+- **Alle verhalen** in the administration: every story with its author, date added, replies and reads, searchable and 50 per page, with links to open, edit and delete it.
+- Administrators set the *Ik herken dit* total per story there or in the story form, for example the likes from the original forum. Totals live in their own file, so a reader's click never conflicts with an edit, and a form only changes a total that was edited. Deleting a story removes its total; `check:data` reports the sum.
+- The privacy page describes the button and its storage.
+
 ## 0.9.2 — 2026-12-25
 
 - Adding a story whose title is already in the archive (ignoring case, accents, spacing and punctuation) shows the existing story and keeps the form filled in. Tick *Toch toevoegen* when it really is another story with the same title.

@@ -34,6 +34,7 @@ async function check() {
     stories: 1,
     replies: 1,
     curatedRoutes: 0,
+    recognitions: 0,
     administrator: 'configured',
   });
   const jsonFiles = compose(

@@ -10,6 +10,21 @@
   const seenKey = 'hyperpedia-seen-v1';
   const sessionSeenKey = 'hyperpedia-session-seen-v1';
   const SEEN_FOR = 15 * 24 * 60 * 60 * 1000;
+  // Stories this browser recognised ("Ik herken dit"), so the button stays pressed and is not
+  // sent twice. Functional, like the reading list: only story IDs, for at most a year.
+  const recognizedKey = 'hyperpedia-recognized-v1';
+  // The total a reader saw right after recognising a story. A cached copy of the page can be up
+  // to five minutes old, so this session never shows a lower number after a reload.
+  const recognitionTotalsKey = 'hyperpedia-session-recognitions-v1';
+  const cleanTotals = (value) =>
+    Object.fromEntries(
+      Object.entries(value && typeof value === 'object' && !Array.isArray(value) ? value : {})
+        .filter(
+          ([id, total]) =>
+            id.length > 0 && id.length <= 200 && Number.isSafeInteger(total) && total > 0,
+        )
+        .slice(-200),
+    );
   const allowed = {
     theme: ['light', 'dark'],
     'reading-size': ['normal', 'large', 'extra'],
@@ -51,7 +66,8 @@
         ([key, option]) => Array.isArray(allowed[key]) && allowed[key].includes(option),
       ),
     );
-  const cleanSeen = (value) => {
+  // A map of story ID to when, keeping only valid entries younger than maxAge.
+  const cleanTimes = (value, maxAge, maxEntries) => {
     const now = Date.now();
     const entries = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     return Object.fromEntries(
@@ -62,18 +78,22 @@
             id.length <= 200 &&
             Number.isFinite(at) &&
             at <= now &&
-            now - at < SEEN_FOR,
+            now - at < maxAge,
         )
-        .slice(-500),
+        .slice(-maxEntries),
     );
   };
+  const cleanSeen = (value) => cleanTimes(value, SEEN_FOR, 500);
   // Reads also write back, so expired or malformed entries never stay past their 15 days.
-  const tidySeen = (area, key) => {
-    const seen = cleanSeen(read(area, key));
-    if (Object.keys(seen).length) write(area, key, seen);
+  const tidy = (area, key, clean) => {
+    const entries = clean(read(area, key));
+    if (Object.keys(entries).length) write(area, key, entries);
     else remove(area, key);
-    return seen;
+    return entries;
   };
+  const tidySeen = (area, key) => tidy(area, key, cleanSeen);
+  // Recognitions older than a year leave storage as well, not only the answer to a lookup.
+  const cleanRecognized = (value) => cleanTimes(value, YEAR, 2000);
   // Withdrawing the preferences consent forgets everything it allowed to persist.
   const forgetPreferences = () => {
     remove('localStorage', preferenceKey);
@@ -87,6 +107,7 @@
     forgetPreferences();
   }
   tidySeen('sessionStorage', sessionSeenKey);
+  tidy('localStorage', recognizedKey, cleanRecognized);
   if (choice?.preferences) tidySeen('localStorage', seenKey);
   let preferences = clean(read('sessionStorage', sessionKey));
   if (choice?.preferences)
@@ -143,6 +164,28 @@
       );
       if (consent()?.preferences && !ephemeralChoice)
         write('localStorage', seenKey, cleanSeen({ ...read('localStorage', seenKey), [id]: now }));
+    },
+    recognized(id) {
+      return Object.hasOwn(tidy('localStorage', recognizedKey, cleanRecognized), id);
+    },
+    recognitionTotal(id) {
+      return cleanTotals(read('sessionStorage', recognitionTotalsKey))[id] || 0;
+    },
+    rememberRecognitionTotal(id, total) {
+      if (typeof id !== 'string' || !id || id.length > 200) return;
+      write(
+        'sessionStorage',
+        recognitionTotalsKey,
+        cleanTotals({ ...read('sessionStorage', recognitionTotalsKey), [id]: total }),
+      );
+    },
+    markRecognized(id) {
+      if (typeof id !== 'string' || !id || id.length > 200) return;
+      write(
+        'localStorage',
+        recognizedKey,
+        cleanRecognized({ ...read('localStorage', recognizedKey), [id]: Date.now() }),
+      );
     },
     choose(preferencesAllowed, statisticsAllowed) {
       const now = Date.now();

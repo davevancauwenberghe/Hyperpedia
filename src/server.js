@@ -17,6 +17,12 @@ const {
   unsavedPage,
 } = require('./admin-ui');
 const { createReadTracking } = require('./read-tracking');
+const {
+  createRecognitions,
+  recognitionText,
+  recognitionLabel,
+  numberFormat,
+} = require('./recognitions');
 const { attributionPath, authorData, replyKey, replyAnchor, replyHref } = require('./reading');
 const readingUi = require('./reading-ui');
 const { privacyPage } = require('./privacy');
@@ -94,6 +100,15 @@ function postStructuredData(post, req) {
     dateModified: toIsoDate(post.updated_at) || toIsoDate(post.created_at),
     inLanguage: 'nl',
     commentCount: (post.replies || []).length,
+    ...(store.recognitionCount(post.id)
+      ? {
+          interactionStatistic: {
+            '@type': 'InteractionCounter',
+            interactionType: 'https://schema.org/LikeAction',
+            userInteractionCount: store.recognitionCount(post.id),
+          },
+        }
+      : {}),
     comment: (post.replies || []).map((reply, index) => ({
       '@type': 'Comment',
       text: reply.body,
@@ -132,7 +147,15 @@ function cardPreview(post) {
 function postCard(post, { backPath = '' } = {}) {
   const url = `/posts/${encodeURIComponent(post.id)}${backPath && backPath !== '/' ? `?from=${encodeURIComponent(backPath)}` : ''}`;
   const labels = post.labels || [];
-  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${isNewStory(post) ? '<span class="new-badge">Nieuw</span>' : ''}${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${(post.replies || []).length ? `<span class="reply-count">${post.replies.length} reactie${post.replies.length === 1 ? '' : 's'}</span>` : ''}</div></article>`;
+  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${isNewStory(post) ? '<span class="new-badge">Nieuw</span>' : ''}${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${cardMeta(post)}</div></article>`;
+}
+
+// A quick glance on a card: how many readers recognise the story, then the replies.
+function cardMeta(post) {
+  const count = store.recognitionCount(post.id);
+  const replies = (post.replies || []).length;
+  if (!count && !replies) return '';
+  return `<span class="card-meta">${count ? `<span class="card-recognitions">${icon('recognize')}<span aria-hidden="true">${numberFormat.format(count)}</span><span class="visually-hidden">${recognitionLabel(count)}</span></span>` : ''}${replies ? `<span class="reply-count">${replies} reactie${replies === 1 ? '' : 's'}</span>` : ''}</span>`;
 }
 
 function pageUrl({ q = '', label = '', page = 1, perPage = POSTS_PER_PAGE } = {}) {
@@ -190,11 +213,18 @@ function renderReplies(post, { admin = false } = {}) {
 // Inside a reading route the next step sits right after the story text and the replies
 // are folded away, so each step of the route stays short.
 function storyContent(post, route, admin) {
-  const body = `<div class="body" id="story-text">${renderText(post.body)}</div>`;
+  const body = `<div class="body" id="story-text">${renderText(post.body)}</div>${recognizeBlock(post)}`;
   const replies = renderReplies(post, { admin });
   if (route)
     return `<div class="story-content in-route">${body}${readingUi.pathContext(route, post)}${readingUi.routeReplies((post.replies || []).length, replies)}</div>`;
-  return `<div class="story-content${replies ? ' has-replies' : ''}">${body}${replies}</div>`;
+  // The text and its button share one column when the replies sit beside them.
+  return `<div class="story-content${replies ? ' has-replies' : ''}"><div class="story-main">${body}</div>${replies}</div>`;
+}
+// "Ik herken dit" at the end of the story. A plain form without JavaScript; app.js sends it in
+// the background, remembers it in this browser and updates the count.
+function recognizeBlock(post) {
+  const count = store.recognitionCount(post.id);
+  return `<div class="recognize" id="herkenning"><form method="post" action="/posts/${encodeURIComponent(post.id)}/herken" data-recognize="${escapeHtml(post.id)}"><button class="recognize-button" type="submit" aria-pressed="false" aria-describedby="recognize-count">${icon('recognize')}<span data-recognize-label>Ik herken dit</span></button></form><p class="recognize-count" id="recognize-count" data-recognize-count data-recognize-total="${count}" aria-live="polite">${escapeHtml(recognitionText(count))}</p></div>`;
 }
 
 function storySidebar(post, archive) {
@@ -253,6 +283,12 @@ const handleReadTracking = createReadTracking({
   clientKey: auth.loginKey,
   getSiteUrl,
   send,
+});
+const handleRecognitions = createRecognitions({
+  store,
+  clientKey: auth.loginKey,
+  send,
+  redirect,
 });
 
 async function handler(req, res) {
@@ -329,6 +365,7 @@ async function handler(req, res) {
   if (await handleReadingPages(req, res, method)) return;
   if (await handleAdminRoutes(req, res, method)) return;
   if (handleReadTracking(req, res)) return;
+  if (handleRecognitions(req, res)) return;
   if (method === 'GET' && pathname === '/robots.txt')
     return send(res, robotsText(getSiteUrl(req)), 200, 'text/plain; charset=utf-8');
   if (method === 'GET' && pathname === '/llms.txt') {
@@ -527,7 +564,10 @@ server.on('listening', () => {
     console.error('Could not prepare public assets:', error.message);
   }
   startReadMetricsFlusher();
-  trackingTimer = setInterval(handleReadTracking.cleanup, 60_000);
+  trackingTimer = setInterval(() => {
+    handleReadTracking.cleanup();
+    handleRecognitions.cleanup();
+  }, 60_000);
   trackingTimer.unref();
 });
 server.on('close', () => {

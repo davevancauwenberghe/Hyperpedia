@@ -183,6 +183,50 @@ if (routeReplies) {
   });
 }
 
+// "Ik herken dit": sent in the background, remembered in this browser (like the reading list)
+// so it is not sent twice, and the count updated. Without JavaScript the form posts and the
+// server returns to the story.
+const recognitionText = (count) =>
+  count
+    ? `${new Intl.NumberFormat('nl-BE').format(count)} ${count === 1 ? 'lezer herkent' : 'lezers herkennen'} dit`
+    : 'Herken je je in dit verhaal?';
+for (const form of document.querySelectorAll('form[data-recognize]')) {
+  const id = form.dataset.recognize;
+  const button = form.querySelector('button');
+  const label = form.querySelector('[data-recognize-label]');
+  const count = document.querySelector('[data-recognize-count]');
+  const setPressed = (pressed) => {
+    button.setAttribute('aria-pressed', String(pressed));
+    if (pressed) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
+    label.textContent = pressed ? 'Je herkent dit' : 'Ik herken dit';
+  };
+  if (window.hyperpediaStorage.recognized(id)) setPressed(true);
+  // A cached page may predate this reader's own click; never show fewer than they saw.
+  const seen = window.hyperpediaStorage.recognitionTotal(id);
+  if (seen > Number(count.dataset.recognizeTotal)) count.textContent = recognitionText(seen);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (button.getAttribute('aria-pressed') === 'true') return;
+    setPressed(true);
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error('Not counted');
+      window.hyperpediaStorage.markRecognized(id);
+      window.hyperpediaStorage.rememberRecognitionTotal(id, result.count);
+      count.dataset.recognizeTotal = String(result.count);
+      count.textContent = recognitionText(result.count);
+    } catch {
+      setPressed(false);
+      count.textContent = 'Dat lukte niet. Probeer het later opnieuw.';
+    }
+  });
+}
+
 // "Nieuw" disappears for stories this browser has opened (see storage.js); after two weeks the
 // server stops showing it to everyone. Cards added later by pagination are checked as well.
 const openedStory = document.querySelector('[data-new-story]');

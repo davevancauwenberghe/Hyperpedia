@@ -585,6 +585,65 @@ async function run() {
     await consenting.close();
     assert.deepEqual(errors, []);
     console.log('"Nieuw" until opened, per session or with consent across visits: passed');
+    // "Ik herken dit": counted once, remembered in this browser, shown on the card; it also
+    // works as a plain form without JavaScript.
+    const recognising = await browser.newContext({ viewport: { width: 390, height: 850 } });
+    const recogniser = await recognising.newPage();
+    recogniser.on('pageerror', (error) => errors.push(error.message));
+    await recogniser.goto(base + '/posts/story-2');
+    await recogniser.locator('[data-consent-reject]').click();
+    const button = recogniser.locator('.recognize-button');
+    assert.equal(await button.getAttribute('aria-pressed'), 'false');
+    // Right after the story text, before the replies.
+    assert.ok(
+      await recogniser.evaluate(
+        () =>
+          document.querySelector('.recognize').getBoundingClientRect().top <
+          document.querySelector('.replies').getBoundingClientRect().top,
+      ),
+    );
+    await button.click();
+    await recogniser
+      .locator('[data-recognize-count]', { hasText: '1 lezer herkent dit' })
+      .waitFor();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert.equal((await button.textContent()).trim(), 'Je herkent dit');
+    // Pressed means done: another click sends nothing.
+    await button.click({ force: true });
+    assert.equal(
+      (await recogniser.locator('[data-recognize-count]').textContent()).trim(),
+      '1 lezer herkent dit',
+    );
+    // A cached page from before the click (here: the total reset on the server) still shows
+    // the number this reader saw.
+    store.setRecognitionCount('story-2', 0);
+    await recogniser.reload();
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      (await recogniser.locator('[data-recognize-count]').textContent()).trim(),
+      '1 lezer herkent dit',
+    );
+    store.setRecognitionCount('story-2', 1);
+    await recogniser.goto(base + '/?q=Verhaal%2002');
+    assert.equal(
+      await recogniser
+        .locator('[data-story-id="story-2"] .card-recognitions .visually-hidden')
+        .textContent(),
+      '1 lezer herkent dit',
+    );
+    await recognising.close();
+    const formOnly = await browser.newContext({ javaScriptEnabled: false });
+    const formPage = await formOnly.newPage();
+    await formPage.goto(base + '/posts/story-3');
+    await formPage.locator('.recognize-button').click();
+    await formPage.waitForURL('**/posts/story-3#herkenning');
+    assert.equal(
+      (await formPage.locator('[data-recognize-count]').textContent()).trim(),
+      '1 lezer herkent dit',
+    );
+    await formOnly.close();
+    assert.deepEqual(errors, []);
+    console.log('"Ik herken dit" with and without JavaScript, remembered and on cards: passed');
     await context.close();
   } finally {
     if (browser) await browser.close();

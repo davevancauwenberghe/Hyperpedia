@@ -721,7 +721,24 @@ body { overflow-wrap: anywhere; }
 .bookmark-button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .bookmark-button[aria-pressed="true"] .icon { fill: color-mix(in srgb, var(--accent) 25%, transparent); }
 .card-actions { flex-wrap: wrap; gap: .65rem; }
-.card-actions .reply-count { margin-left: auto; }
+.card-meta { display: inline-flex; align-items: center; gap: .9rem; margin-left: auto; }
+.card-recognitions { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font: 700 .83rem Inter, ui-sans-serif, system-ui, sans-serif; }
+/* Hearts are sized and nudged to the ink of the text beside them (digits on cards, capitals in
+   the button), measured in the browser, not to the text's line box. */
+.card-recognitions .icon { width: 1.1rem; height: 1.1rem; color: var(--focus); transform: translateY(.033em); }
+/* "Ik herken dit" at the end of a story, before the replies. */
+.story-main { min-width: 0; }
+.recognize { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 2rem; }
+.recognize form { margin: 0; }
+.recognize-button { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; border-color: var(--line); background: var(--accent-soft); color: var(--ink); }
+.recognize-button .icon { width: 1.2rem; height: 1.2rem; color: var(--focus); transform: translateY(-.016em); }
+.recognize-button .icon-fill { fill: transparent; }
+.recognize-button:hover .icon-fill { fill: color-mix(in srgb, var(--accent) 40%, transparent); }
+.recognize-button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--focus) 55%, var(--line)); background: var(--paper); box-shadow: none; cursor: default; }
+.recognize-button[aria-pressed="true"] .icon-fill { fill: currentColor; }
+.recognize-count { margin: 0; color: var(--muted); font: 700 .88rem/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
+@media (prefers-reduced-motion: no-preference) { .recognize-button .icon-fill { transition: fill .2s ease; } }
+@media print { .recognize-button { display: none; } }
 .library-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
 .reading-page-heading { margin: clamp(2rem, 5vw, 4rem) 0 2rem; }
 .reading-page-heading h1 { margin: .5rem 0 1rem; font-size: clamp(2rem, 4vw, 3.5rem); }
@@ -859,6 +876,27 @@ body { overflow-wrap: anywhere; }
 @media (max-width: 959px) { .privacy-layout { grid-template-columns: minmax(0, 1fr); } }
 .privacy-option input, .checkbox-field input { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; margin: .25rem 0 0; accent-color: var(--accent); }
 .checkbox-field { display: flex; gap: .7rem; font-size: .85rem; }
+/* Administration: every story with its counts and actions. */
+.admin-search { max-width: 42rem; margin: 1.25rem 0 .75rem; }
+.admin-story-list { display: grid; gap: .75rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.admin-story { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 1rem 1.5rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-radius: 1rem; background: color-mix(in srgb, var(--paper-strong) 94%, transparent); scroll-margin-top: 7rem; }
+/* The story text sits in the middle; the field and buttons share one bottom line. */
+.admin-story-main { align-self: center; }
+.admin-story h2 { margin: 0 0 .25rem; font-size: 1.15rem; line-height: 1.3; }
+.admin-story h2 a { text-decoration: none; }
+.admin-story h2 a:hover { text-decoration: underline; text-underline-offset: .2em; }
+.admin-story-meta { margin: 0; color: var(--muted); font: .85rem/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
+.admin-story .labels { margin: .5rem 0 0; }
+.admin-story .label { min-height: 24px; padding: .2rem .6rem; font-size: .75rem; }
+.admin-recognitions { display: flex; align-items: flex-end; gap: .5rem; margin: 0; }
+.admin-recognitions label { display: grid; gap: .3rem; font: 700 .8rem/1.3 Inter, ui-sans-serif, system-ui, sans-serif; }
+.admin-recognitions label small { display: none; }
+.admin-recognitions input { width: 7.5rem; height: 44px; padding: 0 .8rem; }
+.admin-story-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.admin-story-actions .button,
+.admin-recognitions button { display: inline-flex; align-items: center; height: 44px; padding: 0 1rem; font-size: .82rem; }
+.admin-pages { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.5rem; color: var(--muted); font: 700 .86rem Inter, ui-sans-serif, system-ui, sans-serif; }
+@media (max-width: 959px) { .admin-story { grid-template-columns: minmax(0, 1fr); } }
 /* A new story whose title is already in the archive: links to the existing one, and a box to
    tick when it really is another story. */
 .duplicate-warning { padding: 1rem 1.1rem; border: 1px solid color-mix(in srgb, var(--focus) 45%, var(--line)); border-radius: 1rem; background: var(--accent-soft); font: .92rem/1.55 Inter, ui-sans-serif, system-ui, sans-serif; }
