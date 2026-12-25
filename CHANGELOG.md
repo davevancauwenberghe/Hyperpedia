@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 — 2026-12-25
 
-- Pin the base image to `node:26.15.1-trixie-slim` and its digest, so builds are reproducible and Dependabot proposes Node 26 patches and rebuilt Debian images as tested pull requests.
-- Let Dependabot wait seven days before proposing a new release in every ecosystem, and give major development-tool updates their own pull request.
+- Deploy production from CI: after a push to `main`, a `deploy` job calls Coolify's deploy webhook once the unit, browser and container checks have passed. The container checks moved into the same `CI` workflow, and Coolify's own auto-deploy should stay off.
+- Remove the Fly.io deployment history from GitHub and recreate the `production` environment for the Coolify secrets, limited to `main`.
+- Translate the README and package description to English; the site itself stays Dutch.
 
 ## 0.8.0 — 2026-12-25
 
@@ -39,6 +40,9 @@
 - Test on Node 22, 24 and 26; update cross-spawn in the lockfile for its advisory; drop the obsolete minimatch override; mark the package private.
 - Remove temporary test directories after each run, drop Fly-era test leftovers and document backup and recovery.
 - Exercise a real archive write inside the hardened Compose container in CI; make `.dockerignore` an allowlist of what the image needs.
+- Pin the base image to `node:26.15.1-trixie-slim` and its digest, so builds are reproducible and Dependabot proposes Node 26 patches and rebuilt Debian images as tested pull requests.
+- Let Dependabot wait seven days before proposing a new release in every ecosystem, and give major development-tool updates their own pull request.
+- Update Playwright to 1.66.1.
 
 ### Hosting
 

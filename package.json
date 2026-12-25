@@ -1,8 +1,8 @@
 {
   "name": "hyperpedia",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
-  "description": "Een rustige encyclopedie met herkenbare verhalen rond hyperventilatie, stress en zenuwstelselontregeling.",
+  "description": "A calm, Dutch-language reading archive of forum stories about hyperventilation, stress and nervous-system dysregulation.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
