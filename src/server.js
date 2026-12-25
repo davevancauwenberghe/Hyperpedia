@@ -24,7 +24,7 @@ const { robotsText, llmsText } = require('./discovery');
 const { createReadingPages, availablePaths } = require('./reading-pages');
 const { createAuth } = require('./auth');
 const { createLoginBodyReader, readForm } = require('./forms');
-const { searchPosts, storiesOfTheDay, pageSize, archiveIndex } = require('./archive');
+const { searchPosts, storiesOfTheDay, pageSize, archiveIndex, isNewStory } = require('./archive');
 const store = require('./store');
 const { allPosts, getPost, flushReadMetrics, startReadMetricsFlusher, stopReadMetricsFlusher } =
   store;
@@ -132,7 +132,7 @@ function cardPreview(post) {
 function postCard(post, { backPath = '' } = {}) {
   const url = `/posts/${encodeURIComponent(post.id)}${backPath && backPath !== '/' ? `?from=${encodeURIComponent(backPath)}` : ''}`;
   const labels = post.labels || [];
-  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${(post.replies || []).length ? `<span class="reply-count">${post.replies.length} reactie${post.replies.length === 1 ? '' : 's'}</span>` : ''}</div></article>`;
+  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${isNewStory(post) ? '<span class="new-badge">Nieuw</span>' : ''}${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${(post.replies || []).length ? `<span class="reply-count">${post.replies.length} reactie${post.replies.length === 1 ? '' : 's'}</span>` : ''}</div></article>`;
 }
 
 function pageUrl({ q = '', label = '', page = 1, perPage = POSTS_PER_PAGE } = {}) {
@@ -167,7 +167,7 @@ function renderPagination({
 }
 
 function burnoutInsightCta() {
-  return `<section class="external-forum-cta" aria-labelledby="burnout-insight-title"><div><p class="eyebrow">Nieuwe vragen stellen</p><h2 id="burnout-insight-title">Zoek je een actieve plek om verder te praten?</h2><p>Hyperpedia bewaart oudere forumverhalen als archief. Wil je zelf anoniem delen, reageren op anderen of herkenning vinden bij mensen die nu hetzelfde meemaken? Bezoek dan het forum van Burnout Insight en kom in contact met lotgenoten.</p></div><a class="button" href="https://www.burnoutinsight.com" target="_blank" rel="noopener noreferrer">Naar Burnout Insight</a></section>`;
+  return `<section class="external-forum-cta" aria-labelledby="burnout-insight-title"><div><p class="eyebrow">Nieuwe vragen stellen</p><h2 id="burnout-insight-title">Zoek je een actieve plek om verder te praten?</h2><p>Hyperpedia bewaart oudere forumverhalen als archief. Wil je zelf anoniem delen, reageren op anderen of herkenning vinden bij mensen die nu hetzelfde meemaken? Bezoek dan het forum van Burnout Insight en kom in contact met lotgenoten.</p></div><a class="button" href="https://www.burnoutinsight.com" target="_blank" rel="noopener noreferrer">Naar Burnout Insight ${icon('external')}<span class="visually-hidden"> (opent in een nieuw tabblad)</span></a></section>`;
 }
 
 function renderText(value) {
@@ -215,7 +215,7 @@ function storySidebar(post, archive) {
       }
     }
   const related = best.map(({ item }) => item);
-  return `<aside class="story-sidebar" id="related-stories" aria-label="Verder in het archief">${labels.size ? `<section class="sidebar-panel"><p class="eyebrow">In dit verhaal</p><h2>Thema's</h2><div class="labels">${[...labels].map((label) => `<a class="label" href="/?label=${encodeURIComponent(label)}">${escapeHtml(label)}</a>`).join('')}</div></section>` : ''}${related.length ? `<section class="sidebar-panel related-stories"><p class="eyebrow">Verder lezen</p><h2>Misschien herken je dit ook</h2>${related.map((item) => `<a class="related-story" href="/posts/${encodeURIComponent(item.id)}"><span>${escapeHtml(item.title)}</span><small>${escapeHtml(item.author)}</small><span class="related-arrow">${icon('external')}</span></a>`).join('')}</section>` : ''}<a class="sidebar-back" href="/">Bekijk alle verhalen ${icon('right')}</a></aside>`;
+  return `<aside class="story-sidebar" id="related-stories" aria-label="Verder in het archief">${labels.size ? `<section class="sidebar-panel"><p class="eyebrow">In dit verhaal</p><h2>Thema's</h2><div class="labels">${[...labels].map((label) => `<a class="label" href="/?label=${encodeURIComponent(label)}">${escapeHtml(label)}</a>`).join('')}</div></section>` : ''}${related.length ? `<section class="sidebar-panel related-stories"><p class="eyebrow">Verder lezen</p><h2>Misschien herken je dit ook</h2>${related.map((item) => `<a class="related-story" href="/posts/${encodeURIComponent(item.id)}"><span>${escapeHtml(item.title)}</span><small>${escapeHtml(item.author)}</small><span class="related-arrow">${icon('right')}</span></a>`).join('')}</section>` : ''}<a class="sidebar-back" href="/">Bekijk alle verhalen ${icon('right')}</a></aside>`;
 }
 
 function withRequest(req) {
@@ -265,6 +265,11 @@ async function handler(req, res) {
     return send(res, 'ok\n', 200, 'text/plain; charset=utf-8');
   }
   if (redirectToCanonicalOrigin(req, res)) return;
+  // One address per page: /leesroutes/ and /posts/id/ move to the address without the slash.
+  // Only a single leading slash qualifies, so "//host/" never becomes an off-site redirect.
+  const withoutSlash = pathname.replace(/\/+$/, '');
+  if (method === 'GET' && withoutSlash !== pathname && /^\/[^/]/.test(withoutSlash))
+    return redirect(res, withoutSlash + req.urlObj.search, 308);
   res.setHeader('Cache-Control', 'no-cache');
   if (
     pathname.startsWith('/admin') ||
@@ -341,7 +346,7 @@ async function handler(req, res) {
     (pathname === '/sitemap.xml' || /^\/sitemaps\/[1-9]\d*\.xml$/.test(pathname))
   ) {
     const archive = allPosts();
-    const sitemap = sitemapDocuments(archive, getSiteUrl(req), POSTS_PER_PAGE, [
+    const sitemap = sitemapDocuments(archive, getSiteUrl(req), [
       '/leesroutes',
       ...availablePaths(archive).map((route) => readingUi.pathUrl(route)),
     ]);
@@ -401,7 +406,7 @@ async function handler(req, res) {
         return `<a class="label${selected ? ' selected' : ''}" href="${selected ? pageUrl({ q, perPage }) : pageUrl({ q, label: l, perPage })}"${selected ? ' aria-current="true"' : ''}>${escapeHtml(l)}</a>`;
       })
       .join('');
-    const content = `<section class="hero home-hero"><div class="hero-copy"><p class="eyebrow">Een rustig leesarchief</p><h1>Herkenning voor onrustige momenten</h1><p>Lees op je eigen tempo ervaringen over stress, ademhaling en vreemde lichamelijke sensaties. Soms helpt het al om te merken dat je niet de enige bent.</p><a class="hero-link" href="#find-stories-title">Ontdek het archief ${icon('external')}</a></div><section class="daily-stories" aria-labelledby="daily-stories-title"><div class="section-heading"><p class="eyebrow">Een verhaal voor vandaag</p><h2 id="daily-stories-title">Misschien herken je iets</h2></div>${renderStoriesOfTheDay(dailyStories)}</section></section><section class="toolbar" aria-labelledby="find-stories-title"><div class="section-heading"><p class="eyebrow">Vind herkenning</p><h2 id="find-stories-title">Waar wil je over lezen?</h2></div><form class="search-form" role="search">${perPage !== POSTS_PER_PAGE ? `<input type="hidden" name="perPage" value="${perPage}">` : ''}${label ? `<input type="hidden" name="label" value="${escapeHtml(label)}">` : ''}<label for="story-search">Zoek in alle verhalen en reacties</label><div class="search-controls"><input id="story-search" name="q" value="${escapeHtml(q)}" placeholder="Bijvoorbeeld tintelingen, benauwdheid of duizeligheid"><button>${icon('search')} Zoeken</button></div></form><div class="filter-heading"><strong>Thema's</strong>${label ? `<a href="${escapeHtml(pageUrl({ q, perPage }))}">Wis selectie</a>` : ''}</div><div class="labels">${labels}</div></section><section class="stories-index" aria-labelledby="stories-title"><div class="section-heading stories-heading"><div><p class="eyebrow">Ervaringen uit het archief</p><h2 id="stories-title">${resultTitle}</h2></div><p>${formatNumber(totalPosts)} ${totalPosts === 1 ? 'verhaal' : 'verhalen'}</p></div><div class="grid" data-post-grid data-page="${page}" data-per-page="${perPage}" data-total="${totalPosts}" data-query="${escapeHtml(q)}" data-label="${escapeHtml(label)}">${visiblePosts.length ? visiblePosts.map((post) => postCard(post, { backPath: pageUrl({ q, label, page, perPage }) })).join('') : '<p class="empty">Hier zijn nog geen verhalen voor gevonden. Probeer een ander woord of thema.</p>'}</div></section>${reserve}${pagination}${readingUi.pathsPreview(availablePaths(archive))}${burnoutInsightCta()}`;
+    const content = `<section class="hero home-hero"><div class="hero-copy"><p class="eyebrow">Een rustig leesarchief</p><h1>Herkenning voor onrustige momenten</h1><p>Lees op je eigen tempo ervaringen over stress, ademhaling en vreemde lichamelijke sensaties. Soms helpt het al om te merken dat je niet de enige bent.</p><a class="hero-link" href="#find-stories-title">Ontdek het archief ${icon('down')}</a></div><section class="daily-stories" aria-labelledby="daily-stories-title"><div class="section-heading"><p class="eyebrow">Een verhaal voor vandaag</p><h2 id="daily-stories-title">Misschien herken je iets</h2></div>${renderStoriesOfTheDay(dailyStories)}</section></section><section class="toolbar" aria-labelledby="find-stories-title"><div class="section-heading"><p class="eyebrow">Vind herkenning</p><h2 id="find-stories-title">Waar wil je over lezen?</h2></div><form class="search-form" role="search">${perPage !== POSTS_PER_PAGE ? `<input type="hidden" name="perPage" value="${perPage}">` : ''}${label ? `<input type="hidden" name="label" value="${escapeHtml(label)}">` : ''}<label for="story-search">Zoek in alle verhalen en reacties</label><div class="search-controls"><input id="story-search" name="q" value="${escapeHtml(q)}" placeholder="Bijvoorbeeld tintelingen, benauwdheid of duizeligheid"><button>${icon('search')} Zoeken</button></div></form><div class="filter-heading"><strong>Thema's</strong>${label ? `<a href="${escapeHtml(pageUrl({ q, perPage }))}">Wis selectie</a>` : ''}</div><div class="labels">${labels}</div></section><section class="stories-index" aria-labelledby="stories-title"><div class="section-heading stories-heading"><div><p class="eyebrow">Ervaringen uit het archief</p><h2 id="stories-title">${resultTitle}</h2></div><p>${formatNumber(totalPosts)} ${totalPosts === 1 ? 'verhaal' : 'verhalen'}</p></div><div class="grid" data-post-grid data-page="${page}" data-per-page="${perPage}" data-total="${totalPosts}" data-query="${escapeHtml(q)}" data-label="${escapeHtml(label)}">${visiblePosts.length ? visiblePosts.map((post) => postCard(post, { backPath: pageUrl({ q, label, page, perPage }) })).join('') : '<p class="empty">Hier zijn nog geen verhalen voor gevonden. Probeer een ander woord of thema.</p>'}</div></section>${reserve}${pagination}${readingUi.pathsPreview(availablePaths(archive))}${burnoutInsightCta()}`;
     return send(
       res,
       layout(pageTitle, content, {
@@ -416,15 +421,17 @@ async function handler(req, res) {
               : Math.floor(((page - 1) * perPage) / POSTS_PER_PAGE) + 1,
         }),
         siteUrl: getSiteUrl(req),
+        // Theme filters repeat the home page around a filtered list; the reading routes give each
+        // theme its own indexable page. Filters stay crawlable but out of the index.
         robots:
-          q || !totalPosts || perPage !== POSTS_PER_PAGE ? 'noindex, follow' : 'index, follow',
+          q || label || !totalPosts || perPage !== POSTS_PER_PAGE
+            ? 'noindex, follow'
+            : 'index, follow',
         structuredData: homepageStructuredData(visiblePosts, req),
       }),
     );
   }
-  if (method === 'GET' && /^\/posts\/[^/]+\/?$/.test(pathname)) {
-    if (pathname.endsWith('/'))
-      return redirect(res, pathname.slice(0, -1) + req.urlObj.search, 308);
+  if (method === 'GET' && /^\/posts\/[^/]+$/.test(pathname)) {
     const id = decodeURIComponent(pathname.split('/').pop());
     const archive = allPosts();
     const post = getPost(id);

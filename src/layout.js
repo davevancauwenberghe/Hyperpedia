@@ -10,8 +10,6 @@ const layout = (
   content,
   {
     admin = false,
-    error = '',
-    notice = '',
     description = 'Hyperpedia verzamelt herkenbare verhalen over hyperventilatie, stress en lichamelijke sensaties.',
     canonicalPath = '/',
     siteUrl = getSiteUrl(),
@@ -25,6 +23,9 @@ const layout = (
   const robotDirectives =
     robots === 'index, follow' ? `${robots}, max-image-preview:large` : robots;
   const canonicalUrl = new URL(canonicalPath, siteUrl).toString();
+  // A page kept out of the index names no canonical: noindex together with a canonical that
+  // points elsewhere sends search engines conflicting signals.
+  const indexable = !/noindex/.test(robots);
   const metaDescription = escapeHtml(description);
   const safeTitle = escapeHtml(`${title} · Hyperpedia`);
   return `<!doctype html>
@@ -48,8 +49,7 @@ const layout = (
   <link rel="manifest" href="${assetUrl('site.webmanifest')}">
   <meta name="robots" content="${escapeHtml(robotDirectives)}">
   <link rel="describedby" href="${escapeHtml(new URL('/llms.txt', siteUrl).href)}" type="text/plain">
-  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
-  <meta property="og:locale" content="nl_BE">
+${indexable ? `  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">\n` : ''}  <meta property="og:locale" content="nl_BE">
   <meta property="og:site_name" content="Hyperpedia">
   <meta property="og:title" content="${safeTitle}">
   <meta property="og:description" content="${metaDescription}">
@@ -70,6 +70,7 @@ ${socialImage.startsWith('https:') ? `  <meta property="og:image:secure_url" con
       ? [
           ['published_time', toIsoDate(post.created_at)],
           ['modified_time', toIsoDate(post.updated_at)],
+          ...(post.labels || []).map((label) => ['tag', escapeHtml(label)]),
         ]
           .filter(([, value]) => value)
           .map(([key, value]) => `<meta property="article:${key}" content="${value}">`)
@@ -93,8 +94,6 @@ ${socialImage.startsWith('https:') ? `  <meta property="og:image:secure_url" con
   <!-- Before main, so keyboard and screen-reader users reach the choice early. -->
   <aside class="consent-banner" aria-label="Privacykeuze" data-consent-banner hidden><p><strong>Jouw privacykeuze</strong> Hyperpedia kan je leesvoorkeuren onthouden en anonieme verhaaltellingen bijhouden. Je keuze geldt één jaar. Lezen en bewaren werkt altijd. Wijzigen kan via Privacy &amp; opslag.</p><div class="consent-actions"><button class="secondary" type="button" data-consent-reject>Weigeren</button><button class="secondary" type="button" data-consent-accept>Alles toestaan</button><a href="/privacy">Instellingen</a></div></aside>
   <main id="main-content" tabindex="-1">
-    ${error ? `<p class="flash error">${escapeHtml(error)}</p>` : ''}
-    ${notice ? `<p class="flash notice">${escapeHtml(notice)}</p>` : ''}
     ${content}
   </main>
   <footer class="site-footer"><div class="footer-note"><strong>Goed om te weten</strong><p>De verhalen op Hyperpedia zijn persoonlijke ervaringen, geen medisch advies. Bespreek nieuwe, ernstige of aanhoudende klachten altijd met je zorgverlener.</p></div><div class="footer-actions"><button class="footer-info-link" type="button" data-info-open>Over dit archief</button><a class="footer-info-link" href="/privacy">Privacy &amp; opslag</a><span class="site-version">v${APP_VERSION}</span></div></footer>

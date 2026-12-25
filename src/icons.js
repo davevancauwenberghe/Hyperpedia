@@ -9,6 +9,7 @@ const paths = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   left: '<path d="m12 5-7 7 7 7M5 12h14"/>',
   right: '<path d="m12 5 7 7-7 7M5 12h14"/>',
+  down: '<path d="m5 12 7 7 7-7M12 5v14"/>',
   external: '<path d="M7 17 17 7M7 7h10v10"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',

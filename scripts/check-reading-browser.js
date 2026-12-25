@@ -55,6 +55,11 @@ async function run() {
     assert.equal(await page.locator('[data-bookmark]').count(), 0);
     assert.equal(await page.locator('[data-personal-shelf]').count(), 0);
     await page.locator('[data-consent-reject]').click();
+    // The page picker, its button, the page numbers and previous/next share one height.
+    const pagerHeights = await page
+      .locator('.pagination :is(select, button, .button, .page-link, .page-current)')
+      .evaluateAll((items) => [...new Set(items.map((el) => el.getBoundingClientRect().height))]);
+    assert.deepEqual(pagerHeights, [44]);
     await page.goto(base + '/posts/story-0');
     const schema = await page
       .locator('script[type="application/ld+json"]')
@@ -394,7 +399,37 @@ async function run() {
         }
       }
     }
+    // A failed login shows its message with readable contrast in both themes.
     await page.goto(base + '/login');
+    await page.locator('input[name="username"]').fill('admin');
+    await page.locator('input[name="password"]').fill('wrong-password');
+    await page.getByRole('button', { name: 'Inloggen', exact: true }).click();
+    for (const theme of ['light', 'dark']) {
+      const ratio = await page.locator('.login-error').evaluate((el, value) => {
+        document.documentElement.dataset.theme = value;
+        // A canvas turns any computed colour notation (rgb, color(), oklab) into sRGB bytes.
+        const context = document.createElement('canvas').getContext('2d');
+        const channels = (color) => {
+          context.clearRect(0, 0, 1, 1);
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+          return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        };
+        const luminance = (color) => {
+          const [r, g, b] = channels(color).map((byte) => {
+            const v = byte / 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const style = getComputedStyle(el);
+        const [light, dark] = [luminance(style.color), luminance(style.backgroundColor)].sort(
+          (a, b) => b - a,
+        );
+        return (light + 0.05) / (dark + 0.05);
+      }, theme);
+      assert.ok(ratio >= 4.5, `Login error contrast is ${ratio.toFixed(2)} in the ${theme} theme`);
+    }
     await page.locator('input[name="username"]').fill('admin');
     await page.locator('input[name="password"]').fill('safe-password');
     await page.getByRole('button', { name: 'Inloggen', exact: true }).click();

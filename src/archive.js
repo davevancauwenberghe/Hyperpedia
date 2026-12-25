@@ -12,6 +12,20 @@ function normalizeSearch(text) {
     .replace(/\s+/g, ' ')
     .trim();
 }
+// Stories already in the archive when newest-first ordering arrived (v0.9.0) keep their
+// alphabetical order. Everything added from then on comes first, newest on top, and carries
+// a "Nieuw" label for its first two weeks.
+const NEWEST_FIRST_SINCE = Date.parse('2026-12-25T00:00:00Z');
+const NEW_FOR_MS = 14 * 24 * 60 * 60 * 1000;
+function addedAt(post) {
+  const time = Date.parse(post.created_at);
+  return Number.isFinite(time) && time >= NEWEST_FIRST_SINCE ? time : null;
+}
+function isNewStory(post, now = Date.now()) {
+  const time = addedAt(post);
+  return time !== null && now - time < NEW_FOR_MS;
+}
+
 const indexes = new WeakMap();
 function archiveIndex(posts) {
   let cached = indexes.get(posts);
@@ -23,8 +37,13 @@ function archiveIndex(posts) {
         a.id.localeCompare(b.id),
     ),
   );
+  // The sort is stable, so stories added at the same moment stay in title order.
+  const added = ordered
+    .filter((post) => addedAt(post) !== null)
+    .sort((a, b) => addedAt(b) - addedAt(a));
   cached = {
     ordered,
+    listing: Object.freeze([...added, ...ordered.filter((post) => addedAt(post) === null)]),
     daily: Object.freeze([...posts].sort((a, b) => a.id.localeCompare(b.id, 'nl'))),
     labels: Object.freeze(
       [...new Set(posts.flatMap((post) => post.labels || []))].sort((a, b) =>
@@ -40,7 +59,7 @@ function searchPosts(posts, query) {
   const normalized = normalizeSearch(query).slice(0, 300);
   const terms = [...new Set(normalized.split(' ').filter(Boolean))];
   const index = archiveIndex(posts);
-  if (!terms.length) return index.ordered;
+  if (!terms.length) return index.listing;
   // Build once per immutable file snapshot, not once per request or search term.
   index.rows ||= index.ordered.map((post) => ({
     post,
@@ -91,4 +110,11 @@ function storiesOfTheDay(posts, date = new Date(), count = 4) {
     (Math.floor(Date.parse(`${dateKey(date)}T00:00:00Z`) / 86400000) * count) % ordered.length;
   return Array.from({ length: count }, (_, index) => ordered[(start + index) % ordered.length]);
 }
-module.exports = { searchPosts, storiesOfTheDay, dateKey, pageSize, archiveIndex };
+module.exports = {
+  searchPosts,
+  storiesOfTheDay,
+  dateKey,
+  pageSize,
+  archiveIndex,
+  isNewStory,
+};

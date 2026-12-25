@@ -248,13 +248,13 @@ test('post reads are counted only by explicit open tracking and surfaced in the 
     const html = await admin.text();
 
     assert.equal(admin.status, 200);
-    assert.match(html, /Gelezen posts/);
-    assert.match(html, /Ingevoerde posts/);
+    assert.match(html, /Keer gelezen/);
+    assert.match(html, /Verhalen in het archief/);
     assert.match(html, /Reacties/);
     assert.match(html, /Leesstatistieken/);
-    assert.match(html, /Reads per post/);
-    assert.match(html, /<span>1<\/span><p>Gelezen posts/);
-    assert.match(html, /<span>1<\/span><p>Ingevoerde posts/);
+    assert.match(html, /Meest gelezen verhalen/);
+    assert.match(html, /<span>1<\/span><p>Keer gelezen/);
+    assert.match(html, /<span>1<\/span><p>Verhalen in het archief/);
     assert.match(html, /<meter min="0" max="1" value="1"><\/meter><strong>1<\/strong>/);
     assert.equal(fs.existsSync(path.join(dir, 'hyperpedia-read-metrics.json')), false);
     assert.equal(store.getStats().postReads[0].read_count, 1);
@@ -621,18 +621,12 @@ test('public pages expose SEO metadata, structured data, robots, and sitemap URL
       ),
     );
     assert.match(loginHtml, /<meta name="robots" content="noindex, nofollow">/);
-    assert.match(
-      loginHtml,
-      new RegExp(
-        `<link rel="canonical" href="${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/login">`,
-      ),
-    );
-    assert.match(
-      labelHtml,
-      /<link rel="canonical" href="http:\/\/127\.0\.0\.1:[0-9]+\/\?label=hartkloppingen">/,
-    );
+    // Pages kept out of the index name no canonical, so noindex never points at another page.
+    assert.doesNotMatch(loginHtml, /rel="canonical"/);
+    assert.match(labelHtml, /<meta name="robots" content="noindex, follow">/);
+    assert.doesNotMatch(labelHtml, /rel="canonical"/);
     assert.match(searchHtml, /<meta name="robots" content="noindex, follow">/);
-    assert.match(searchHtml, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:[0-9]+\/">/);
+    assert.doesNotMatch(searchHtml, /rel="canonical"/);
     assert.match(robotsText, /Sitemap: http:\/\/127\.0\.0\.1:/);
     assert.match(sitemapXml, /<loc>http:\/\/127\.0\.0\.1:[0-9]+\/posts\/post-1<\/loc>/);
   } finally {
@@ -763,7 +757,7 @@ test('SEO assets, request safety, sessions and canonical routes remain consisten
       title: 'Een <verhaal>',
       author: 'Naam',
       body: '<!-- <script> </script> & herkenning',
-      labels: ['stress'],
+      labels: ['stress', 'angst & <paniek>'],
       replies: [{ author: 'Naam', body: 'Antwoord' }],
     },
   ]);
@@ -776,6 +770,11 @@ test('SEO assets, request safety, sessions and canonical routes remain consisten
     const html = await page.text();
     assert.match(html, /twitter:title" content="Een &lt;verhaal&gt;/);
     assert.match(html, /og:image:width" content="1200"/);
+    // Social previews carry the story's themes, escaped like every other attribute.
+    assert.match(html, /<meta property="article:tag" content="stress">/);
+    assert.match(html, /<meta property="article:tag" content="angst &amp; &lt;paniek&gt;">/);
+    assert.match(html, /twitter:card" content="summary_large_image"/);
+    assert.match(html, /twitter:image" content="[^"]+\/social-preview\.png\?v=/);
     const json = JSON.parse(
       html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1],
     );
@@ -785,7 +784,11 @@ test('SEO assets, request safety, sessions and canonical routes remain consisten
     assert.equal(json.image, undefined);
     const image = await fetch(html.match(/property="og:image" content="([^"]+)"/)[1]);
     assert.equal(image.headers.get('content-type'), 'image/png');
-    assert.equal(Buffer.from(await image.arrayBuffer()).readUInt32BE(16), 1200);
+    const png = Buffer.from(await image.arrayBuffer());
+    assert.equal(png.readUInt32BE(16), 1200);
+    assert.equal(png.readUInt32BE(20), 630);
+    // WhatsApp skips preview images much larger than about 300 KB.
+    assert.ok(png.length < 300 * 1024, `${png.length} bytes`);
     const manifest = await (await fetch(`${base}/site.webmanifest`)).json();
     for (const asset of [
       '/favicon.ico',
@@ -1027,8 +1030,11 @@ test('adaptive page sizes fill complete rows while sitemap and default URLs stay
     );
     assert.equal((await fetch(base + '/?perPage=100000', { redirect: 'manual' })).status, 308);
     const sitemap = await (await fetch(base + '/sitemap.xml')).text();
-    assert.doesNotMatch(sitemap, /perPage/);
-    assert.match(sitemap, /\?page=4/);
+    // Archive pages stay reachable through their links, but only content pages are listed.
+    assert.doesNotMatch(sitemap, /perPage|\?page=|\?label=/);
+    const pageFour = await (await fetch(base + '/?page=4')).text();
+    assert.match(pageFour, /robots" content="index, follow/);
+    assert.match(pageFour, /<link rel="canonical" href="[^"]+\/\?page=4">/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -1140,7 +1146,7 @@ test('stale reply edits preserve every submitted field and reopen the reply edit
     });
     assert.equal(response.status, 409);
     const recovery = await response.text();
-    assert.match(recovery, /Naam originele replier: Lezer &lt;origineel&gt;/);
+    assert.match(recovery, /Reageert op: Lezer &lt;origineel&gt;/);
     assert.match(recovery, /Naam beheerder: Nieuwe beheerder/);
     assert.match(recovery, /Mijn concept &lt;\/textarea&gt;&lt;script&gt;bad\(\)&lt;\/script&gt;/);
     assert.match(recovery, /href="\/admin\/reply\/story\/reply\/edit"/);

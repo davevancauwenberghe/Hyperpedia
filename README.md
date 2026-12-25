@@ -33,6 +33,15 @@ Production deploys from CI, not from Coolify's own auto-deploy, so only a commit
 
 The Apache vhost uses `mod_remoteip` with only Cloudflare's published proxy addresses and sends HSTS over HTTPS. Hyperpedia has its own log folder and a daily rotation of about two weeks; the access log contains no search terms, referrers or browser identification.
 
+### Search engines
+
+`SITE_URL=https://hyperpedia.app` makes every other host or protocol (www, http) redirect there with 308, and is the base for canonical links, the sitemap and `robots.txt`. A trailing slash redirects to the address without it.
+
+- **Indexed:** the home page and its numbered pages (`?page=2`, each with its own canonical), the reading routes (`/leesroutes` and every route) and every story (`/posts/<id>`).
+- **Kept out of the index (`noindex, follow`, no canonical):** theme filters (`?label=`), search results (`?q=`), page-size variants (`?perPage=`), the reading list, privacy, attribution pages (`/bronvermelding/…`), login and administration. Search Console lists these under *Excluded by 'noindex' tag*; that is intended.
+- **Sitemap:** `/sitemap.xml` lists the home page, the reading routes and every story with its last change. It is built from the live archive, so new stories appear without a rebuild. Submit it once in Search Console for the `hyperpedia.app` property.
+- *Page with redirect* for `http://` and `www.` addresses and *Alternate page with proper canonical tag* for story links with `?from=` or `?route=` are expected as well.
+
 ## Running locally
 
 ```bash
@@ -49,7 +58,7 @@ The administrator command asks twice for a hidden password of at least sixteen c
 
 Stories and replies live in `hyperpedia-posts.json`, the administrator hash in `hyperpedia-admin.json`, read totals in `hyperpedia-read-metrics.json` and curated reading paths in `hyperpedia-reading-paths.json`. The older server files `hyper-posts.json` and `hyper-admin.json` remain readable. When moving hosts, copy the whole `/data` folder; the admin export does not include every account and statistics file.
 
-A story can be deleted with the **Verhaal verwijderen** button on the story, after a confirmation. Its read total goes too, and reading paths skip the story. The five private backups described below keep the story until five later changes. When an administrator form is rejected, the story changed in the meantime or the admin session expired (for example after a restart), Hyperpedia shows the reason and the submitted text, so it can be copied.
+The archive list shows stories added since v0.9.0 first, newest on top, with a **Nieuw** label for their first two weeks; the stories that were there before keep their alphabetical order after them (see `NEWEST_FIRST_SINCE` in `src/archive.js`). A story can be deleted with the **Verhaal verwijderen** button on the story, after a confirmation. Its read total goes too, and reading paths skip the story. The five private backups described below keep the story until five later changes. When an administrator form is rejected, the story changed in the meantime or the admin session expired (for example after a restart), Hyperpedia shows the reason and the submitted text, so it can be copied.
 
 New administrator passwords use PBKDF2-SHA256 with 600,000 iterations. Older hashes keep working and are upgraded on a successful login, keeping the same password. If writing that upgrade fails, the login still works and the upgrade is retried later. Server sessions live in memory and end on a restart. Unreadable or corrupt archive files are never silently overwritten.
 
