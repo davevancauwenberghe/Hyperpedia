@@ -109,3 +109,31 @@ test('async password checks retain compatibility and malformed credentials fail 
   assert.equal(await store.verifyPasswordAsync('safe-password', { ...admin, hash: '00' }), false);
   assert.equal(store.verifyPassword('safe-password', { ...admin, iterations: -1 }), false);
 });
+
+test('"Ik herken dit" totals live apart from stories, stay in range and leave with the story', () => {
+  const dir = tempDir('hyperpedia-');
+  process.env.DATA_DIR = dir;
+  delete require.cache[require.resolve('../src/store')];
+  const store = require('../src/store');
+  store.saveAdmin('beheerder', 'een-veilig-wachtwoord');
+  store.savePosts([{ id: 'een', title: 'Een', author: 'A', body: 'Tekst' }]);
+  const posts = fs.readFileSync(path.join(dir, 'hyperpedia-posts.json'), 'utf8');
+  assert.equal(store.recognitionCount('een'), 0);
+  assert.equal(store.recordRecognition('een'), 1);
+  assert.equal(store.recordRecognition('onbekend'), null);
+  assert.equal(store.setRecognitionCount('een', 25), 25);
+  for (const value of [-1, 1.5, 10_000_001, Number.NaN, '3'])
+    assert.throws(() => store.setRecognitionCount('een', value), /Invalid recognition count/);
+  // Counting never rewrites the stories, so it cannot conflict with an administrator's edit.
+  assert.equal(fs.readFileSync(path.join(dir, 'hyperpedia-posts.json'), 'utf8'), posts);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(dir, 'hyperpedia-recognitions.json'), 'utf8')),
+    { posts: { een: 25 } },
+  );
+  store.removeRecognitions('een');
+  assert.deepEqual(Object.keys(store.getRecognitions().posts), []);
+  assert.equal(store.inspectExistingData().recognitions, 0);
+  // A corrupt file is refused instead of silently resetting the totals.
+  fs.writeFileSync(path.join(dir, 'hyperpedia-recognitions.json'), '{"posts":{"een":-4}}');
+  assert.throws(() => store.recognitionCount('een'), /Invalid recognitions store/);
+});

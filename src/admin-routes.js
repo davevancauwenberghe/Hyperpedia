@@ -4,7 +4,8 @@ const { layout } = require('./layout');
 const { send, redirect } = require('./http');
 const { getSiteUrl } = require('./origin');
 const { escapeHtml } = require('./html');
-const { titleKey } = require('./archive');
+const { titleKey, normalizeSearch } = require('./archive');
+const { MAX_RECOGNITIONS } = require('./recognitions');
 const { version: APP_VERSION } = require('../package.json');
 const {
   loginPage,
@@ -16,6 +17,7 @@ const {
   unsavedPage,
   editConflict,
   deleteStoryPage,
+  adminStoriesPage,
 } = require('./admin-ui');
 
 // Where the administrator can try again after a rejected form.
@@ -70,6 +72,27 @@ function editableReply(post, id) {
   return replies.length === 1 && typeof replies[0].id === 'string' ? replies[0] : undefined;
 }
 
+// The "Ik herken dit" total typed in an admin form: empty means unchanged; anything but a
+// whole number in range is shown back with the typed text.
+function recognitionsFrom(body, pathname, retry = retryPath(pathname)) {
+  const raw = String(body.recognitions ?? '').trim();
+  if (raw === '') return null;
+  if (!/^\d{1,8}$/.test(raw) || Number(raw) > MAX_RECOGNITIONS)
+    throw Object.assign(
+      new Error(
+        `Vul bij herkenningen een geheel getal van 0 tot ${MAX_RECOGNITIONS.toLocaleString('nl-BE')} in.`,
+      ),
+      { status: 400, expose: true, draft: formDraft(body, 'story'), retryPath: retry },
+    );
+  return Number(raw);
+}
+// Set a total only when the administrator changed it, so a reader's click made while the form
+// was open is not undone by saving something else.
+function changedRecognitions(body, count) {
+  return count !== null && String(count) !== String(body.recognitionsWas ?? '');
+}
+const STORIES_PER_PAGE = 50;
+
 function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
   const {
     allPosts,
@@ -77,6 +100,9 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
     savePosts,
     purgePostRead,
     removePostRead,
+    recognitionCount,
+    setRecognitionCount,
+    removeRecognitions,
     getStats,
     checkAdminCredentials,
     getPathExport,
@@ -186,6 +212,7 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
     if (method === 'POST' && pathname === '/admin/posts') {
       if (requireAdmin(req, res)) return;
       const body = await collect(req);
+      const recognitions = recognitionsFrom(body, pathname);
       // A title already in the archive (ignoring case, accents and punctuation) asks for
       // confirmation first, so the same story is not imported twice. The form keeps its text.
       const key = titleKey(body.title);
@@ -217,6 +244,7 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
         updated_at: timestamp,
       });
       savePosts(posts);
+      if (recognitions) setRecognitionCount(id, recognitions);
       return redirect(res, `/posts/${id}`);
     }
 
@@ -332,6 +360,7 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
       // Untouched stories stay the same frozen records, so legacy replies elsewhere are kept.
       savePosts(allPosts().filter((item) => item.id !== id));
       removePostRead(id);
+      removeRecognitions(id);
       return redirect(res, '/admin');
     }
     if (method === 'GET' && /^\/admin\/edit\/[^/]+$/.test(pathname)) {
@@ -341,7 +370,10 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
       if (!p) return send(res, 'Niet gevonden', 404);
       return send(
         res,
-        layout('Bewerken', adminPostForm(p), { admin: true, robots: 'noindex, nofollow' }),
+        layout('Bewerken', adminPostForm(p, { recognitions: recognitionCount(id) }), {
+          admin: true,
+          robots: 'noindex, nofollow',
+        }),
       );
     }
     if (method === 'POST' && /^\/admin\/edit\/[^/]+$/.test(pathname)) {
@@ -352,6 +384,7 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
       const post = posts.find((item) => item.id === id);
       if (!post) return send(res, 'Niet gevonden', 404);
       if (body.revision !== postRevision(post)) return editConflict(req, res, body, id);
+      const recognitions = recognitionsFrom(body, pathname);
       Object.assign(post, {
         author: body.author.trim(),
         title: body.title.trim(),
@@ -360,7 +393,59 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
         updated_at: new Date().toISOString(),
       });
       savePosts(posts);
+      if (changedRecognitions(body, recognitions)) setRecognitionCount(id, recognitions);
       return redirect(res, `/posts/${encodeURIComponent(id)}`);
+    }
+    if (method === 'GET' && pathname === '/admin/verhalen') {
+      if (requireAdmin(req, res)) return;
+      const q = (req.urlObj.searchParams.get('q') || '').trim().slice(0, 200);
+      const needle = normalizeSearch(q);
+      const added = (post) => Date.parse(post.created_at) || 0;
+      const stories = allPosts()
+        .filter(
+          (post) =>
+            !needle ||
+            normalizeSearch(`${post.title} ${post.author} ${post.labels.join(' ')}`).includes(
+              needle,
+            ),
+        )
+        .sort((a, b) => added(b) - added(a) || a.title.localeCompare(b.title, 'nl'));
+      const pages = Math.max(1, Math.ceil(stories.length / STORIES_PER_PAGE));
+      const page = Math.min(
+        pages,
+        Math.max(1, Number.parseInt(req.urlObj.searchParams.get('page') || '1', 10) || 1),
+      );
+      const reads = new Map(getStats().postReads.map((post) => [post.id, post.read_count]));
+      return send(
+        res,
+        layout(
+          'Alle verhalen',
+          adminStoriesPage({
+            stories: stories.slice((page - 1) * STORIES_PER_PAGE, page * STORIES_PER_PAGE),
+            total: stories.length,
+            q,
+            page,
+            pages,
+            reads,
+            recognitions: recognitionCount,
+            back: `/admin/verhalen${req.urlObj.search}`,
+          }),
+          { admin: true, robots: 'noindex, nofollow', siteUrl: getSiteUrl(req) },
+        ),
+      );
+    }
+    if (method === 'POST' && /^\/admin\/herkenningen\/[^/]+$/.test(pathname)) {
+      if (requireAdmin(req, res)) return;
+      const id = decodeURIComponent(pathname.split('/').pop());
+      const body = await readForm(req);
+      // Only back to the overview, never to an address supplied from elsewhere.
+      const back = /^\/admin\/verhalen(?:\?[^#]*)?$/.test(body.back || '')
+        ? body.back
+        : '/admin/verhalen';
+      if (!store.getPost(id)) return send(res, 'Niet gevonden', 404);
+      const recognitions = recognitionsFrom(body, pathname, back);
+      if (changedRecognitions(body, recognitions)) setRecognitionCount(id, recognitions);
+      return redirect(res, `${back}#verhaal-${encodeURIComponent(id)}`, 303);
     }
   }
   return async (req, res, method) => {

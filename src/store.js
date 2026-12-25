@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { validatePathDefinitions } = require('./reading');
+const { MAX_RECOGNITIONS } = require('./recognitions');
 const {
   PASSWORD_ITERATIONS,
   passwordRecordValid,
@@ -19,6 +20,7 @@ const adminPath = path.join(dataDir, 'hyperpedia-admin.json');
 const legacyAdminPath = path.join(dataDir, 'hyper-admin.json');
 const readMetricsPath = path.join(dataDir, 'hyperpedia-read-metrics.json');
 const readingPathsPath = path.join(dataDir, 'hyperpedia-reading-paths.json');
+const recognitionsPath = path.join(dataDir, 'hyperpedia-recognitions.json');
 
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -325,6 +327,53 @@ function removePostRead(id) {
   delete posts[id];
   writeJson(readMetricsPath, { posts });
 }
+// "Ik herken dit": one total per story, kept apart from the stories themselves so a reader's
+// click never conflicts with an administrator's edit. The administrator may set a total, for
+// example the likes a story had on its original forum; readers add to it.
+let recognitionSource;
+let recognitionSnapshot;
+function getRecognitions() {
+  const stored = readJson(recognitionsPath, emptyMetrics);
+  if (stored !== recognitionSource) {
+    if (
+      !stored ||
+      !stored.posts ||
+      typeof stored.posts !== 'object' ||
+      Array.isArray(stored.posts) ||
+      Object.values(stored.posts).some(
+        (count) => !Number.isSafeInteger(count) || count < 0 || count > MAX_RECOGNITIONS,
+      )
+    )
+      throw new Error('Invalid recognitions store.');
+    recognitionSnapshot = freeze({ posts: Object.assign(Object.create(null), stored.posts) });
+    recognitionSource = stored;
+  }
+  return recognitionSnapshot;
+}
+function recognitionCount(id) {
+  return getRecognitions().posts[id] || 0;
+}
+function writeRecognition(id, count) {
+  const posts = Object.assign(Object.create(null), getRecognitions().posts);
+  if (count > 0) posts[id] = count;
+  else delete posts[id];
+  writeJson(recognitionsPath, { posts });
+  return count;
+}
+function recordRecognition(id) {
+  if (!getPost(id)) return null;
+  return writeRecognition(id, Math.min(MAX_RECOGNITIONS, recognitionCount(id) + 1));
+}
+function setRecognitionCount(id, count) {
+  if (!getPost(id)) return null;
+  if (!Number.isSafeInteger(count) || count < 0 || count > MAX_RECOGNITIONS)
+    throw new Error('Invalid recognition count.');
+  return writeRecognition(id, count);
+}
+// A deleted story keeps no total behind.
+function removeRecognitions(id) {
+  if (Object.prototype.hasOwnProperty.call(getRecognitions().posts, id)) writeRecognition(id, 0);
+}
 function getStats() {
   const { raw, posts } = snapshot();
   const metrics = getReadMetrics();
@@ -397,6 +446,7 @@ function inspectExistingData() {
     );
   }
   getReadMetrics();
+  const recognitions = Object.values(getRecognitions().posts).reduce((a, b) => a + b, 0);
   const routes = getPathDefinitions();
   const warnings = [];
   let legacyReplies = 0;
@@ -417,6 +467,7 @@ function inspectExistingData() {
     stories: posts.length,
     replies: posts.reduce((total, post) => total + post.replies.length, 0),
     curatedRoutes: routes.length,
+    recognitions,
     administrator: 'configured',
     ...(warnings.length ? { warnings } : {}),
   };
@@ -433,6 +484,11 @@ module.exports = {
   stopReadMetricsFlusher,
   purgePostRead,
   removePostRead,
+  getRecognitions,
+  recognitionCount,
+  recordRecognition,
+  setRecognitionCount,
+  removeRecognitions,
   getStats,
   getAdmin,
   saveAdmin,
