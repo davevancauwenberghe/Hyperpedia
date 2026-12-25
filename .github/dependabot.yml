@@ -1,16 +1,25 @@
 version: 2
+# Every ecosystem waits a week before proposing a new release, so a hijacked or
+# withdrawn version is usually caught first. Security updates are not delayed.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
+      # Minor and patch updates of the development tools come together; a new major
+      # version (ESLint, Prettier, Playwright) gets a pull request of its own.
       development-tools:
         dependency-type: development
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ['*']
@@ -18,9 +27,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # A new Node major is adopted by hand once it is LTS, together with the CI matrix and
-    # README. The floating node:26-trixie-slim tag picks up Node 26 patches whenever the
-    # image is rebuilt with a fresh pull, so Dependabot has nothing else to propose here.
+    cooldown:
+      default-days: 7
+    # The image is pinned to an exact Node version and digest, so every Node 26 patch and
+    # every rebuilt Debian base arrives as a pull request that CI tests. A new Node major
+    # is adopted by hand once it is LTS, together with the CI matrix and README.
     ignore:
       - dependency-name: node
         update-types: ['version-update:semver-major']
