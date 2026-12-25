@@ -587,3 +587,40 @@ test('an expired session never shows a draft for delete, purge or reset forms', 
   assert.equal(reply.status, 401);
   assert.match(await reply.text(), /Naam beheerder: Beheer/);
 });
+
+test('stories added by an administrator open the archive list with a "Nieuw" label', async (t) => {
+  const { base, cookie } = await fixture(t, [
+    { id: 'bos', title: 'Bos', body: 'Tekst', created_at: '2026-07-21T12:00:00.000Z' },
+    { id: 'aarde', title: 'Aarde', body: 'Tekst', created_at: '2026-10-14T21:40:41.594Z' },
+    { id: 'oud', title: 'Oud verhaal', body: 'Tekst' },
+  ]);
+  const add = async (title) => {
+    const response = await fetch(base + '/admin/posts', {
+      method: 'POST',
+      headers: { cookie },
+      body: new URLSearchParams({ title, author: 'Lezer', body: 'Een nieuw verhaal.' }),
+      redirect: 'manual',
+    });
+    assert.equal(response.status, 302);
+  };
+  // Only the archive list; the daily carousel above it reuses the same cards.
+  const cards = async () =>
+    (await (await fetch(base + '/')).text())
+      .match(/<section class="stories-index"[\s\S]*?<\/section>/)[0]
+      .match(/<article class="card"[\s\S]*?<\/article>/g);
+  const titles = async () => (await cards()).map((card) => card.match(/<h3><a [^>]*>([^<]+)</)[1]);
+  assert.deepEqual(await titles(), ['Aarde', 'Bos', 'Oud verhaal']);
+  await add('Zweten in de nacht');
+  await add('Adem tellen');
+  assert.deepEqual(await titles(), [
+    'Adem tellen',
+    'Zweten in de nacht',
+    'Aarde',
+    'Bos',
+    'Oud verhaal',
+  ]);
+  const labelled = (await cards()).map((card) =>
+    card.includes('<span class="new-badge">Nieuw</span>'),
+  );
+  assert.deepEqual(labelled, [true, true, false, false, false]);
+});

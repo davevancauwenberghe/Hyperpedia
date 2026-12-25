@@ -24,7 +24,7 @@ const { robotsText, llmsText } = require('./discovery');
 const { createReadingPages, availablePaths } = require('./reading-pages');
 const { createAuth } = require('./auth');
 const { createLoginBodyReader, readForm } = require('./forms');
-const { searchPosts, storiesOfTheDay, pageSize, archiveIndex } = require('./archive');
+const { searchPosts, storiesOfTheDay, pageSize, archiveIndex, isNewStory } = require('./archive');
 const store = require('./store');
 const { allPosts, getPost, flushReadMetrics, startReadMetricsFlusher, stopReadMetricsFlusher } =
   store;
@@ -132,7 +132,7 @@ function cardPreview(post) {
 function postCard(post, { backPath = '' } = {}) {
   const url = `/posts/${encodeURIComponent(post.id)}${backPath && backPath !== '/' ? `?from=${encodeURIComponent(backPath)}` : ''}`;
   const labels = post.labels || [];
-  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${(post.replies || []).length ? `<span class="reply-count">${post.replies.length} reactie${post.replies.length === 1 ? '' : 's'}</span>` : ''}</div></article>`;
+  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${isNewStory(post) ? '<span class="new-badge">Nieuw</span>' : ''}${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${(post.replies || []).length ? `<span class="reply-count">${post.replies.length} reactie${post.replies.length === 1 ? '' : 's'}</span>` : ''}</div></article>`;
 }
 
 function pageUrl({ q = '', label = '', page = 1, perPage = POSTS_PER_PAGE } = {}) {

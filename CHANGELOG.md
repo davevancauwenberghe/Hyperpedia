@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.3 — 2026-12-25
+
+- List stories added from now on first in "Alle verhalen", newest on top, so a new story opens page 1 and moves down as more arrive. The stories that were already in the archive keep their alphabetical order after them. Search results still rank by relevance.
+- Mark a story with a "Nieuw" label on its card for two weeks after it was added.
+
 ## 0.8.2 — 2026-12-25
 
 Each step of a reading route is now short and keeps you in the route:

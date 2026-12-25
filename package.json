@@ -1,6 +1,6 @@
 {
   "name": "hyperpedia",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "description": "A calm, Dutch-language reading archive of forum stories about hyperventilation, stress and nervous-system dysregulation.",
   "main": "src/server.js",
