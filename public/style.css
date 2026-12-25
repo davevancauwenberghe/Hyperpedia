@@ -344,8 +344,11 @@ textarea { resize: vertical; }
 .card { position: relative; border-top: 3px solid var(--sage-strong); display: flex; flex-direction: column; min-width: 0; padding: 1.3rem; }
 .card-top { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
 .card-top .eyebrow { margin: .35rem .15rem .35rem 0; }
-/* Stories added in the last two weeks; the list itself puts them first. */
-.new-badge { padding: .2rem .6rem; border: 1px solid var(--focus); border-radius: 999px; color: var(--focus); font: 700 .75rem/1.35 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .02em; }
+/* On story cards the theme chips share the shape of the "Nieuw" badge (stories added in the
+   last two weeks); only the colours differ, so the badge still stands out. The chips stay at
+   least 24px tall as touch targets. */
+.card-top .label, .new-badge { display: inline-flex; align-items: center; min-height: 24px; padding: .2rem .6rem; border-radius: 999px; font: .75rem/1.35 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .02em; }
+.new-badge { border: 1px solid var(--focus); color: var(--focus); font-weight: 700; }
 .card h3 { margin: .9rem 0 .65rem; font-size: 1.28rem; }
 .card h3 a { text-decoration-thickness: .06em; text-decoration-color: transparent; text-underline-offset: .15em; }
 .card h3 a:hover { text-decoration-color: color-mix(in srgb, var(--accent) 75%, transparent); }
