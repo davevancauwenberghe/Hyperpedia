@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.2 — 2026-12-25
+
+Each step of a reading route is now short and keeps you in the route:
+
+- Show where you are at the top of a story read from a route: the route name and "Verhaal 2 van 5", with dots for the steps.
+- Put the previous and next buttons straight after the story text instead of after every reply.
+- Fold the replies away behind "Lees de 10 reacties". A link to one reply, or printing the story, opens them. Outside a route the replies stay open as before.
+- Replace "Misschien herken je dit ook" with the route's own stories next to the text, with the current one marked.
+- Show the reading time of the stories, without replies, on route cards and route pages instead of "jouw tempo".
+
 ## 0.8.1 — 2026-12-25
 
 - Deploy production from CI: after a push to `main`, a `deploy` job calls Coolify's deploy webhook once the unit, browser and container checks have passed, and only while the tested commit is still the tip of `main`. The container checks moved into the same `CI` workflow, and Coolify's own auto-deploy should stay off.

@@ -5,6 +5,25 @@ const pathUrl = (route) => `/leesroutes/${encodeURIComponent(route.id)}`;
 const storyUrl = (post, route) =>
   `/posts/${encodeURIComponent(post.id)}${route ? `?route=${encodeURIComponent(route.id)}` : ''}`;
 
+// Reading time counts the story text only: inside a route the replies stay folded away.
+const wordCounts = new WeakMap();
+function words(post) {
+  if (!wordCounts.has(post))
+    wordCounts.set(
+      post,
+      String(post.body || '')
+        .split(/\s+/)
+        .filter(Boolean).length,
+    );
+  return wordCounts.get(post);
+}
+const minutes = (count) => `${Math.max(1, Math.round(count / 200))} min leestijd`;
+const storyMinutes = (post) => minutes(words(post));
+const routeSummary = (route) =>
+  `${route.posts.length} ${route.posts.length === 1 ? 'verhaal' : 'verhalen'} · ${minutes(route.posts.reduce((total, post) => total + words(post), 0))}`;
+const routeIndex = (route, post) =>
+  route ? route.posts.findIndex((item) => item.id === post.id) : -1;
+
 function bookmarkButton(post) {
   // The accessible name starts with the visible text, so voice control can say "Bewaren".
   return `<button class="bookmark-button secondary" type="button" data-bookmark="${e(post.id)}" data-bookmark-title="${e(post.title)}" aria-pressed="false" hidden>${icon('bookmark')} <span data-bookmark-label>Bewaren</span><span class="visually-hidden">: ${e(post.title)}</span></button>`;
@@ -17,7 +36,7 @@ function pathCards(routes, limit = routes.length, heading = 'h3') {
     .slice(0, limit)
     .map(
       (route) =>
-        `<a class="path-card" href="${pathUrl(route)}"><span class="path-icon">${icon('route')}</span><div><p class="eyebrow">${route.posts.length} verhalen · jouw tempo</p><${heading}>${e(route.title)}</${heading}><p>${e(route.description)}</p></div><span class="path-arrow">${icon('right')}</span></a>`,
+        `<a class="path-card" href="${pathUrl(route)}"><span class="path-icon">${icon('route')}</span><div><p class="eyebrow">${routeSummary(route)}</p><${heading}>${e(route.title)}</${heading}><p>${e(route.description)}</p></div><span class="path-arrow">${icon('right')}</span></a>`,
     )
     .join('');
 }
@@ -29,11 +48,29 @@ function pathsPage(routes) {
   return `<section class="reading-page-heading"><p class="eyebrow">Een beginpunt kiezen</p><h1>Leesroutes</h1><p>Ontdek een kleine verzameling verhalen binnen één thema. Begin waar je wilt en lees op je eigen tempo.</p></section><div class="path-grid">${pathCards(routes, routes.length, 'h2') || '<p class="empty">Zodra er meer verhalen binnen een thema zijn, vind je hier leesroutes.</p>'}</div>`;
 }
 function pathPage(route) {
-  return `<section class="reading-page-heading"><a class="back-link" href="/leesroutes">${icon('left')} Alle leesroutes</a><p class="eyebrow">${route.posts.length} verhalen · jouw tempo</p><h1>${e(route.title)}</h1><p>${e(route.description)}</p><a class="button" href="${storyUrl(route.posts[0], route)}">Begin de leesroute ${icon('right')}</a></section><ol class="path-stories">${route.posts.map((post, index) => `<li><span class="path-number">${index + 1}</span><div><p class="eyebrow">${e(post.author)}</p><h2><a href="${storyUrl(post, route)}">${e(post.title)}</a></h2><p>${e(previewText(post.body, 180))}</p></div><div class="path-story-actions"><a class="button secondary" href="${storyUrl(post, route)}">Lezen ${icon('right')}</a></div></li>`).join('')}</ol>`;
+  return `<section class="reading-page-heading"><a class="back-link" href="/leesroutes">${icon('left')} Alle leesroutes</a><p class="eyebrow">${routeSummary(route)}</p><h1>${e(route.title)}</h1><p>${e(route.description)}</p><a class="button" href="${storyUrl(route.posts[0], route)}">Begin de leesroute ${icon('right')}</a></section><ol class="path-stories">${route.posts.map((post, index) => `<li><span class="path-number">${index + 1}</span><div><p class="eyebrow">${e(post.author)} · ${storyMinutes(post)}</p><h2><a href="${storyUrl(post, route)}">${e(post.title)}</a></h2><p>${e(previewText(post.body, 180))}</p></div><div class="path-story-actions"><a class="button secondary" href="${storyUrl(post, route)}">Lezen ${icon('right')}</a></div></li>`).join('')}</ol>`;
+}
+function routeBar(route, post) {
+  const index = routeIndex(route, post);
+  if (index < 0) return '';
+  // The dots only echo the text next to them, so assistive technology reads the text alone.
+  const dots = route.posts
+    .map(
+      (_, i) =>
+        `<span${i < index ? ' class="is-done"' : i === index ? ' class="is-current"' : ''}></span>`,
+    )
+    .join('');
+  return `<div class="route-bar"><a class="back-link" href="${pathUrl(route)}">${icon('left')} Leesroute: ${e(route.title)}</a><p class="route-step"><span class="route-dots" aria-hidden="true">${dots}</span>Verhaal ${index + 1} van ${route.posts.length}</p></div>`;
+}
+function routeReplies(count, repliesHtml) {
+  if (!repliesHtml) return '';
+  return `<details class="route-replies" data-route-replies><summary>${count === 1 ? 'Lees de reactie' : `Lees de ${count} reacties`} ${icon('right')}</summary>${repliesHtml}</details>`;
+}
+function routeSidebar(route, post) {
+  return `<aside class="story-sidebar" id="route-stories" aria-label="Deze leesroute"><section class="sidebar-panel route-panel"><p class="eyebrow">${routeSummary(route)}</p><h2>${e(route.title)}</h2><ol class="route-list">${route.posts.map((item, i) => `<li><a href="${storyUrl(item, route)}"${item.id === post.id ? ' aria-current="page"' : ''}><span class="path-number">${i + 1}</span><span>${e(item.title)}</span></a></li>`).join('')}</ol></section><a class="sidebar-back" href="/leesroutes">Alle leesroutes ${icon('right')}</a></aside>`;
 }
 function pathContext(route, post) {
-  if (!route) return '';
-  const index = route.posts.findIndex((item) => item.id === post.id);
+  const index = routeIndex(route, post);
   if (index < 0) return '';
   return `<nav class="path-context" aria-label="Navigatie binnen leesroute"><div><p class="eyebrow">Leesroute · ${index + 1} van ${route.posts.length}</p><a href="${pathUrl(route)}">${e(route.title)}</a></div><div class="path-context-actions">${index ? `<a class="button secondary" href="${storyUrl(route.posts[index - 1], route)}">${icon('left')} Vorig verhaal</a>` : ''}${index + 1 < route.posts.length ? `<a class="button secondary" href="${storyUrl(route.posts[index + 1], route)}">Volgend verhaal ${icon('right')}</a>` : `<a class="button secondary" href="${pathUrl(route)}">${icon('check')} Einde van de route</a>`}</div></nav>`;
 }
@@ -59,6 +96,9 @@ module.exports = {
   pathsPage,
   pathPage,
   pathContext,
+  routeBar,
+  routeReplies,
+  routeSidebar,
   storyTools,
   attributionPage,
   pathEditor,

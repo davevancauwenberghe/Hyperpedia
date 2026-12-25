@@ -84,9 +84,34 @@ test('personal library, paths, author URLs and protected path editing preserve t
     const routeHtml = await (await fetch(base + routeUrl)).text();
     assert.doesNotMatch(routeHtml, /data-bookmark=/);
     assert.equal((routeHtml.match(/class="path-number"/g) || []).length, 5);
+    assert.match(routeHtml, /5 verhalen · 1 min leestijd/);
+    assert.match(routeHtml, /Ellen · 1 min leestijd/);
+    assert.doesNotMatch(routeHtml + home, /jouw tempo/);
     const inRoute = await (await fetch(`${base}/posts/post-0?route=${routeId}`)).text();
     assert.match(inRoute, /Leesroute · 1 van 5/);
     assert.match(inRoute, /Volgend verhaal/);
+    // Inside a route: position at the top, the next step right after the text, replies folded.
+    assert.match(inRoute, new RegExp(`class="route-bar"><a class="back-link" href="${routeUrl}"`));
+    assert.match(inRoute, /Verhaal 1 van 5<\/p>/);
+    const order = ['id="story-text"', 'class="path-context"', 'data-route-replies'].map((marker) =>
+      inRoute.indexOf(marker),
+    );
+    assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], order.join());
+    assert.match(
+      inRoute,
+      /<details class="route-replies" data-route-replies><summary>Lees de reactie /,
+    );
+    assert.doesNotMatch(inRoute, /has-replies|Misschien herken je dit ook/);
+    const routeList = inRoute.match(/<ol class="route-list">[\s\S]*?<\/ol>/)[0];
+    assert.equal((routeList.match(/<li>/g) || []).length, 5);
+    assert.match(routeList, /href="\/posts\/post-0\?route=[^"]+" aria-current="page"/);
+    const plainStory = await (await fetch(`${base}/posts/post-0`)).text();
+    assert.match(plainStory, /story-content has-replies/);
+    assert.match(plainStory, /Misschien herken je dit ook/);
+    assert.doesNotMatch(plainStory, /data-route-replies|route-bar|route-list|path-context/);
+    // A route that does not contain the story is ignored rather than half applied.
+    const foreign = await (await fetch(`${base}/posts/post-5?route=${routeId}`)).text();
+    assert.doesNotMatch(foreign, /data-route-replies|route-bar|path-context/);
     assert.match(inRoute, /canonical" href="[^"?]+\/posts\/post-0"/);
     const library = await (await fetch(base + '/leeslijst')).text();
     assert.match(library, /robots" content="noindex, follow"/);
