@@ -31,7 +31,25 @@ Production deploys from CI, not from Coolify's own auto-deploy, so only a commit
 - The cache rule *Hyperpedia: cache public pages for anonymous visitors* makes GET and HEAD requests outside `/admin`, `/login`, `/logout` and `/healthz`, and without the `hyperpedia_session` cookie, eligible for caching. The app sets the lifetime: successful public pages send `Cloudflare-CDN-Cache-Control: max-age=300`, browsers get `no-cache`. An edit is therefore visible to everyone within five minutes; purge the cache in Cloudflare if you need it sooner.
 - Smart Tiered Cache and Crawler Hints are on.
 
-The Apache vhost uses `mod_remoteip` with only Cloudflare's published proxy addresses and sends HSTS over HTTPS. Hyperpedia has its own log folder and a daily rotation of about two weeks; the access log contains no search terms, referrers or browser identification.
+### Apache
+
+`deploy/apache-hyperpedia.conf` is the vhost (CI starts it in a disposable Apache container with `scripts/check-apache.js`):
+
+- `mod_remoteip` trusts `CF-Connecting-IP` only from Cloudflare's published proxy addresses; HSTS over HTTPS; TLS 1.2 and 1.3 only; no server version on Apache's own error pages.
+- `retry=0` on the proxy: during a deployment Apache tries the restarted app on the next request instead of answering 503 for a minute. Meanwhile visitors and crawlers get a short Dutch notice with `Retry-After: 30`.
+- Hyperpedia has its own log folder and a daily rotation of about two weeks (`deploy/logrotate-hyperpedia.conf`); the access log contains no search terms, referrers or browser identification.
+
+**Authenticated Origin Pulls.** The vhost requires Cloudflare's client certificate as soon as Cloudflare's CA file exists; until then nothing changes. To enforce it (needs Apache 2.4.34 or later for `<IfFile>`), first turn on **Global** under SSL/TLS → Origin Server → Authenticated Origin Pulls in Cloudflare (harmless on its own: Cloudflare only presents the certificate when the origin asks for it), then on the server:
+
+```bash
+sudo curl -fsSL -o /etc/ssl/cloudflare/authenticated_origin_pull_ca.pem https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem
+sudo cp deploy/apache-hyperpedia.conf /etc/apache2/sites-available/hyperpedia.conf
+sudo apachectl configtest && sudo systemctl reload apache2
+curl -sk -o /dev/null -w '%{http_code}\n' --resolve hyperpedia.app:443:127.0.0.1 https://hyperpedia.app/healthz  # now fails: no client certificate
+```
+
+Keep AOP on in Cloudflare while the file exists, or every request fails. Global AOP proves a request comes through Cloudflare, not through this zone; zone-level AOP with your own certificate is stricter and replaces the CA file with your own CA.
+
 
 ### Search engines
 
