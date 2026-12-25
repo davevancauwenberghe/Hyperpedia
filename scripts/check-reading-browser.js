@@ -313,9 +313,51 @@ async function run() {
     const routeUrl = (await (await page.request.get(base + '/leesroutes')).text()).match(
       /class="path-card" href="([^"]+)"/,
     )[1];
+    const routeStoryUrl = (await (await page.request.get(base + routeUrl)).text()).match(
+      /<a class="button" href="([^"]+)">Begin de leesroute/,
+    )[1];
+    await page.setViewportSize({ width: 390, height: 850 });
+    await page.goto(base + routeStoryUrl);
+    assert.equal((await page.locator('.route-step').textContent()).trim(), 'Verhaal 1 van 5');
+    assert.equal(await page.locator('.route-list a[aria-current="page"]').count(), 1);
+    assert.equal(await page.locator('.related-stories').count(), 0);
+    // The next step follows the story text directly; the replies wait behind a summary.
+    const routeLayout = await page.evaluate(() => {
+      const top = (selector) =>
+        document.querySelector(selector).getBoundingClientRect().top + scrollY;
+      return {
+        textEnd: document.querySelector('#story-text').getBoundingClientRect().bottom + scrollY,
+        next: top('.path-context'),
+        replies: top('[data-route-replies]'),
+      };
+    });
+    assert.ok(
+      routeLayout.next > routeLayout.textEnd && routeLayout.next - routeLayout.textEnd < 200,
+      JSON.stringify(routeLayout),
+    );
+    assert.ok(routeLayout.replies > routeLayout.next, JSON.stringify(routeLayout));
+    assert.equal(await page.locator('.reply').first().isVisible(), false);
+    await page.locator('[data-route-replies] summary').click();
+    assert.equal(await page.locator('.reply').first().isVisible(), true);
+    // A link to one reply inside a route opens the folded replies and shows that reply.
+    await page.goto(base + routeStoryUrl + new URL(schema.comment[1].url).hash);
+    await page.locator('.reply:target').waitFor();
+    assert.equal(await page.locator('[data-route-replies]').evaluate((el) => el.open), true);
+    assert.equal(
+      await page
+        .locator('.reply:target')
+        .evaluate((el) => el.getBoundingClientRect().top < innerHeight),
+      true,
+    );
+    await page.goto(base + routeStoryUrl);
+    await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+    assert.equal(await page.locator('[data-route-replies]').evaluate((el) => el.open), true);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    console.log('Reading route steps, folded replies and reply links: passed');
     const paths = [
       '/',
       '/posts/story-0',
+      routeStoryUrl,
       '/leeslijst',
       '/leesroutes',
       routeUrl,

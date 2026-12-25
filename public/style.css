@@ -726,6 +726,30 @@ body { overflow-wrap: anywhere; }
 .attribution-note { color: var(--muted); line-height: 1.65; }
 .path-context { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 2rem; padding: 1.5rem 0 .5rem; border-top: 1px solid var(--line); }
 .path-context-actions { display: flex; gap: .65rem; flex-wrap: wrap; }
+/* Inside a reading route: where you are at the top, the next step right after the text,
+   the replies folded away and the route's own stories beside it. */
+.route-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.25rem; }
+.route-step { display: inline-flex; align-items: center; gap: .65rem; margin: 0; color: var(--muted); font: 700 .8rem/1.4 ui-sans-serif, system-ui, sans-serif; }
+.route-dots { display: inline-flex; align-items: center; gap: .3rem; }
+.route-dots > span { width: .55rem; height: .55rem; border: 1.5px solid var(--muted); border-radius: 999px; }
+.route-dots > .is-done { background: var(--muted); }
+.route-dots > .is-current { width: 1.3rem; border-color: var(--focus); background: var(--focus); }
+.in-route .path-context { margin-top: 2.25rem; }
+.route-replies { margin-top: 1.25rem; padding-top: .75rem; border-top: 1px solid var(--line); }
+.route-replies > summary { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; cursor: pointer; list-style: none; color: var(--muted); font: 700 .9rem/1.4 ui-sans-serif, system-ui, sans-serif; }
+.route-replies > summary::-webkit-details-marker { display: none; }
+.route-replies[open] > summary .icon { transform: rotate(90deg); }
+.route-replies > .replies { margin-top: .25rem; padding-top: 0; border-top: 0; }
+/* The summary already names the replies; the heading stays for screen reader navigation. */
+.route-replies #replies-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.route-list { list-style: none; margin: 0; padding: 0; }
+.route-list a { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; align-items: center; min-height: 44px; padding: .55rem 0; border-top: 1px solid var(--line); line-height: 1.4; text-decoration: none; }
+.route-list a:hover > span:last-child { text-decoration: underline; text-underline-offset: .2em; }
+.route-list .path-number { width: 2rem; height: 2rem; font-size: .85rem; }
+.route-list a[aria-current="page"] { font-weight: 700; }
+.route-list a[aria-current="page"] .path-number { background: var(--focus); color: var(--paper); }
+@media (prefers-reduced-motion: no-preference) { .route-replies > summary .icon { transition: transform .16s ease; } }
+@media print { .route-step, .route-replies > summary { display: none; } }
 [data-reading-focus="true"] .story-page .site-header, [data-reading-focus="true"] .story-page .site-footer, [data-reading-focus="true"] .story-sidebar { display: none; }
 [data-reading-focus="true"] .story-layout { display: block; max-width: 80rem; margin-inline: auto; }
 [data-reading-focus="true"] .story-content.has-replies { display: block; }

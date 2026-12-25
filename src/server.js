@@ -187,6 +187,16 @@ function renderReplies(post, { admin = false } = {}) {
   return `<section class="replies" aria-labelledby="replies-title"><h2 id="replies-title">Reacties</h2>${replies.map((reply, index) => `<article class="reply" id="${escapeHtml(replyAnchor(replyKey(reply, index)))}"><p class="eyebrow">Reactie op ${escapeHtml(reply.originalReplier || post.author)}</p><h3><a class="author-link" href="${attributionPath(post, reply, index)}">${escapeHtml(reply.author || 'Beheerder')}</a></h3><div>${renderText(reply.body)}</div>${admin && typeof reply.id === 'string' && reply.id && replyIds.get(String(reply.id)) === 1 ? `<div class="reply-actions"><a class="button secondary" href="/admin/reply/${encodeURIComponent(post.id)}/${encodeURIComponent(reply.id)}/edit">Reactie bewerken</a><form method="post" action="/admin/reply/${encodeURIComponent(post.id)}/${encodeURIComponent(reply.id)}/delete"><input type="hidden" name="revision" value="${postRevision(post)}"><button class="danger" type="submit">Reactie verwijderen</button></form></div>` : ''}</article>`).join('')}</section>`;
 }
 
+// Inside a reading route the next step sits right after the story text and the replies
+// are folded away, so each step of the route stays short.
+function storyContent(post, route, admin) {
+  const body = `<div class="body" id="story-text">${renderText(post.body)}</div>`;
+  const replies = renderReplies(post, { admin });
+  if (route)
+    return `<div class="story-content in-route">${body}${readingUi.pathContext(route, post)}${readingUi.routeReplies((post.replies || []).length, replies)}</div>`;
+  return `<div class="story-content${replies ? ' has-replies' : ''}">${body}${replies}</div>`;
+}
+
 function storySidebar(post, archive) {
   const labels = new Set(post.labels || []);
   // One pass over the title-sorted snapshot: keep the three stories that share the most
@@ -438,10 +448,8 @@ async function handler(req, res) {
         route.id === req.urlObj.searchParams.get('route') &&
         route.posts.some((item) => item.id === post.id),
     );
-    const backPath = route
-      ? readingUi.pathUrl(route)
-      : backToArchive(req.urlObj.searchParams.get('from'));
-    const content = `<div class="story-layout"><article class="story" data-reader${isAdmin(req) ? '' : ` data-post-id="${escapeHtml(post.id)}"`}><header class="story-heading"><a class="back-link" href="${escapeHtml(backPath)}">${icon('left')} ${route ? 'Terug naar de leesroute' : req.urlObj.searchParams.has('from') ? 'Terug naar je selectie' : 'Terug naar alle verhalen'}</a><p class="eyebrow story-author"><a class="author-link" href="${attributionPath(post)}">${escapeHtml(post.author)}</a></p><h1>${escapeHtml(post.title)}</h1><details class="reading-preferences"><summary>Leesvoorkeuren <span class="focus-summary" data-focus-summary hidden>· focus aan</span>${icon('right')}</summary><div class="reader-options"><div class="reader-settings"><label for="reading-size">Tekstgrootte</label><select id="reading-size" data-reading-size><option value="normal">Standaard</option><option value="large">Groter</option><option value="extra">Extra groot</option></select><label for="reading-width">Leesbreedte</label><select id="reading-width" data-reading-width><option value="wide">Ruim</option><option value="focused">Smaller</option></select></div>${storyActions(post, getSiteUrl(req))}<p class="reader-storage-note">Je leeslijst blijft in deze browser. <a href="/privacy">Opslagvoorkeuren</a></p></div></details></header><div class="story-content${(post.replies || []).length ? ' has-replies' : ''}"><div class="body" id="story-text">${renderText(post.body)}</div>${renderReplies(post, { admin: isAdmin(req) })}</div>${isAdmin(req) ? `<p class="form-actions"><a class="button" href="/admin/edit/${encodeURIComponent(post.id)}">Bewerken</a><a class="button danger" href="/admin/delete/${encodeURIComponent(post.id)}">Verhaal verwijderen</a></p>${adminReplyForm(post)}` : ''}${readingUi.pathContext(route, post)}</article>${storySidebar(post, archive)}</div>`;
+    const backPath = backToArchive(req.urlObj.searchParams.get('from'));
+    const content = `<div class="story-layout"><article class="story" data-reader${isAdmin(req) ? '' : ` data-post-id="${escapeHtml(post.id)}"`}><header class="story-heading">${route ? readingUi.routeBar(route, post) : `<a class="back-link" href="${escapeHtml(backPath)}">${icon('left')} ${req.urlObj.searchParams.has('from') ? 'Terug naar je selectie' : 'Terug naar alle verhalen'}</a>`}<p class="eyebrow story-author"><a class="author-link" href="${attributionPath(post)}">${escapeHtml(post.author)}</a></p><h1>${escapeHtml(post.title)}</h1><details class="reading-preferences"><summary>Leesvoorkeuren <span class="focus-summary" data-focus-summary hidden>· focus aan</span>${icon('right')}</summary><div class="reader-options"><div class="reader-settings"><label for="reading-size">Tekstgrootte</label><select id="reading-size" data-reading-size><option value="normal">Standaard</option><option value="large">Groter</option><option value="extra">Extra groot</option></select><label for="reading-width">Leesbreedte</label><select id="reading-width" data-reading-width><option value="wide">Ruim</option><option value="focused">Smaller</option></select></div>${storyActions(post, getSiteUrl(req))}<p class="reader-storage-note">Je leeslijst blijft in deze browser. <a href="/privacy">Opslagvoorkeuren</a></p></div></details></header>${storyContent(post, route, isAdmin(req))}${isAdmin(req) ? `<p class="form-actions"><a class="button" href="/admin/edit/${encodeURIComponent(post.id)}">Bewerken</a><a class="button danger" href="/admin/delete/${encodeURIComponent(post.id)}">Verhaal verwijderen</a></p>${adminReplyForm(post)}` : ''}</article>${route ? readingUi.routeSidebar(route, post) : storySidebar(post, archive)}</div>`;
     return send(
       res,
       layout(post.title, content, {

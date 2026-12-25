@@ -159,3 +159,26 @@ if (storyActions) {
   });
   storyActions.querySelector('[data-story-print]').addEventListener('click', () => window.print());
 }
+
+// Inside a reading route the replies are folded away. A link to one reply opens them, and so
+// does printing, so a printed story always carries its replies.
+const routeReplies = document.querySelector('[data-route-replies]');
+if (routeReplies) {
+  const openForHash = () => {
+    let id = location.hash.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      return;
+    }
+    const target = id && document.getElementById(id);
+    if (!target || !routeReplies.contains(target) || routeReplies.open) return;
+    routeReplies.open = true;
+    target.scrollIntoView();
+  };
+  openForHash();
+  window.addEventListener('hashchange', openForHash);
+  window.addEventListener('beforeprint', () => {
+    routeReplies.open = true;
+  });
+}
