@@ -70,6 +70,7 @@ ${socialImage.startsWith('https:') ? `  <meta property="og:image:secure_url" con
       ? [
           ['published_time', toIsoDate(post.created_at)],
           ['modified_time', toIsoDate(post.updated_at)],
+          ...(post.labels || []).map((label) => ['tag', escapeHtml(label)]),
         ]
           .filter(([, value]) => value)
           .map(([key, value]) => `<meta property="article:${key}" content="${value}">`)

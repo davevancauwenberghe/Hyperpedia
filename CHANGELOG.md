@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.3 — 2026-12-25
+## 0.9.0 — 2026-12-25
 
 - List stories added from now on first in "Alle verhalen", newest on top, so a new story opens page 1 and moves down as more arrive. The stories that were already in the archive keep their alphabetical order after them. Search results still rank by relevance.
 - Mark a story with a "Nieuw" label on its card for two weeks after it was added. Theme chips on cards take the same shape, so only the colour sets the label apart.
@@ -13,6 +13,12 @@
 - Redirect a trailing slash on any path (such as `/leesroutes/`) to the address without it, instead of a 404 on some paths. Paths that start with two slashes never redirect off-site.
 - Title reading-route pages "Leesroute: …" and give the route overview its own description.
 - Document what is indexed and what Search Console is expected to report in the README.
+
+### Social previews
+
+- Redraw the social preview image: the H mark, the "Hyperpedia" wordmark in Georgia like the site, the tagline and the domain, centred so square crops (WhatsApp, iMessage) keep the whole name. The old image fell back to another typeface and its tagline ran over a background shape. It is 30 KB, well under WhatsApp's limit.
+- `scripts/generate-app-icons.js` renders the social preview from `public/social-preview.svg` as well; pass `social-preview.png` to render only that image.
+- Add each story's themes as `article:tag`.
 
 ### Consistent interface
 

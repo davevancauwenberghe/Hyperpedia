@@ -757,7 +757,7 @@ test('SEO assets, request safety, sessions and canonical routes remain consisten
       title: 'Een <verhaal>',
       author: 'Naam',
       body: '<!-- <script> </script> & herkenning',
-      labels: ['stress'],
+      labels: ['stress', 'angst & <paniek>'],
       replies: [{ author: 'Naam', body: 'Antwoord' }],
     },
   ]);
@@ -770,6 +770,11 @@ test('SEO assets, request safety, sessions and canonical routes remain consisten
     const html = await page.text();
     assert.match(html, /twitter:title" content="Een &lt;verhaal&gt;/);
     assert.match(html, /og:image:width" content="1200"/);
+    // Social previews carry the story's themes, escaped like every other attribute.
+    assert.match(html, /<meta property="article:tag" content="stress">/);
+    assert.match(html, /<meta property="article:tag" content="angst &amp; &lt;paniek&gt;">/);
+    assert.match(html, /twitter:card" content="summary_large_image"/);
+    assert.match(html, /twitter:image" content="[^"]+\/social-preview\.png\?v=/);
     const json = JSON.parse(
       html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1],
     );
@@ -779,7 +784,11 @@ test('SEO assets, request safety, sessions and canonical routes remain consisten
     assert.equal(json.image, undefined);
     const image = await fetch(html.match(/property="og:image" content="([^"]+)"/)[1]);
     assert.equal(image.headers.get('content-type'), 'image/png');
-    assert.equal(Buffer.from(await image.arrayBuffer()).readUInt32BE(16), 1200);
+    const png = Buffer.from(await image.arrayBuffer());
+    assert.equal(png.readUInt32BE(16), 1200);
+    assert.equal(png.readUInt32BE(20), 630);
+    // WhatsApp skips preview images much larger than about 300 KB.
+    assert.ok(png.length < 300 * 1024, `${png.length} bytes`);
     const manifest = await (await fetch(`${base}/site.webmanifest`)).json();
     for (const asset of [
       '/favicon.ico',

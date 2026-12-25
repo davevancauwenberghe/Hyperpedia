@@ -12,7 +12,7 @@ function normalizeSearch(text) {
     .replace(/\s+/g, ' ')
     .trim();
 }
-// Stories already in the archive when newest-first ordering arrived (v0.8.3) keep their
+// Stories already in the archive when newest-first ordering arrived (v0.9.0) keep their
 // alphabetical order. Everything added from then on comes first, newest on top, and carries
 // a "Nieuw" label for its first two weeks.
 const NEWEST_FIRST_SINCE = Date.parse('2026-12-25T00:00:00Z');

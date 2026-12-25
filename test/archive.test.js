@@ -36,7 +36,7 @@ test('daily selection uses Brussels midnight rather than the server timezone', (
   );
 });
 
-// Stories added since v0.8.3 come first, newest on top; the archive before that keeps title order.
+// Stories added since v0.9.0 come first, newest on top; the archive before that keeps title order.
 const dated = [
   { id: 'old-b', title: 'Bram', created_at: '2026-10-14T21:40:41.594Z' },
   { id: 'old-a', title: 'Anna', created_at: '2026-07-20T13:11:12.524Z' },
