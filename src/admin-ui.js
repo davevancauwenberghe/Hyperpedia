@@ -11,9 +11,17 @@ function loginPage(message = '') {
 function loginPageOptions(req) {
   return { canonicalPath: '/login', siteUrl: getSiteUrl(req), robots: 'noindex, nofollow' };
 }
-function adminPostForm(post = null) {
+// `values` refills a new story's form after a rejected attempt; `duplicates` are stories
+// with the same title, shown with a box to tick when it really is another story.
+function adminPostForm(post = null, { values = post, duplicates = [] } = {}) {
   const editing = Boolean(post);
-  return `<section class="panel admin-form-panel"><${editing ? 'h1' : 'h2'}>${editing ? 'Verhaal bewerken' : 'Nieuw verhaal toevoegen'}</${editing ? 'h1' : 'h2'}><form method="post" action="${editing ? `/admin/edit/${encodeURIComponent(post.id)}` : '/admin/posts'}" class="stack editor-grid">${editing ? `<input type="hidden" name="revision" value="${postRevision(post)}">` : ''}<label class="field-wide">Titel<input name="title" value="${escapeHtml(post?.title || '')}" maxlength="300" required></label><label>Naam oorspronkelijke auteur<input name="author" value="${escapeHtml(post?.author || '')}" maxlength="200" required></label><label><span>Labels <small>komma-gescheiden</small></span><input name="labels" value="${escapeHtml((post?.labels || []).join(', '))}" placeholder="ademhaling, duizeligheid, geruststelling" maxlength="2000"></label><label class="field-wide">Forumtekst<textarea name="body" rows="14" required>${escapeHtml(post?.body || '')}</textarea></label><div class="form-actions field-wide"><button>${editing ? 'Bijwerken' : 'Opslaan'}</button>${editing ? `<a class="button secondary" href="/posts/${encodeURIComponent(post.id)}">Annuleren</a>` : ''}</div></form></section>`;
+  const v = values || {};
+  const labels = Array.isArray(v.labels) ? v.labels.join(', ') : v.labels || '';
+  const heading = editing || duplicates.length ? 'h1' : 'h2';
+  const warning = duplicates.length
+    ? `<div class="duplicate-warning field-wide" role="alert"><p><strong>Deze titel staat al in het archief.</strong> Kijk na of het om hetzelfde verhaal gaat:</p><ul>${duplicates.map((item) => `<li><a href="/posts/${encodeURIComponent(item.id)}" target="_blank" rel="noopener">${escapeHtml(item.title)}<span class="visually-hidden"> (opent in een nieuw tabblad)</span></a> · ${escapeHtml(item.author)}</li>`).join('')}</ul><label class="checkbox-field"><input type="checkbox" name="allowDuplicateTitle" value="yes"> Toch toevoegen: dit is een ander verhaal met dezelfde titel</label></div>`
+    : '';
+  return `<section class="panel admin-form-panel"><${heading}>${editing ? 'Verhaal bewerken' : 'Nieuw verhaal toevoegen'}</${heading}><form method="post" action="${editing ? `/admin/edit/${encodeURIComponent(post.id)}` : '/admin/posts'}" class="stack editor-grid">${editing ? `<input type="hidden" name="revision" value="${postRevision(post)}">` : ''}${warning}<label class="field-wide">Titel<input name="title" value="${escapeHtml(v.title || '')}" maxlength="300" required></label><label>Naam oorspronkelijke auteur<input name="author" value="${escapeHtml(v.author || '')}" maxlength="200" required></label><label><span>Labels <small>komma-gescheiden</small></span><input name="labels" value="${escapeHtml(labels)}" placeholder="ademhaling, duizeligheid, geruststelling" maxlength="2000"></label><label class="field-wide">Forumtekst<textarea name="body" rows="14" required>${escapeHtml(v.body || '')}</textarea></label><div class="form-actions field-wide"><button>${editing ? 'Bijwerken' : 'Opslaan'}</button>${editing ? `<a class="button secondary" href="/posts/${encodeURIComponent(post.id)}">Annuleren</a>` : duplicates.length ? '<a class="button secondary" href="/admin">Annuleren</a>' : ''}</div></form></section>`;
 }
 
 const numberFormat = new Intl.NumberFormat('nl-NL');

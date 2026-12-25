@@ -170,3 +170,49 @@ test('cross-tab revocation gates optional writes even before the storage event a
   assert.equal(local.has('hyperpedia-preferences-v1'), false);
   assert.equal(second.consent().statistics, false);
 });
+
+test('opened new stories are remembered per session, and across visits only with consent', () => {
+  const local = new Map();
+  const first = boot({ local }).storage;
+  first.markSeen('story-1');
+  assert.deepEqual([...first.seenStories()], ['story-1']);
+  // Without consent nothing durable is written; a new session starts empty.
+  assert.equal(local.has('hyperpedia-seen-v1'), false);
+  assert.equal(boot({ local }).storage.seenStories().size, 0);
+  // Consent keeps what this session already opened and remembers later stories too.
+  const session = new Map();
+  const accepted = boot({ local, session }).storage;
+  accepted.markSeen('story-2');
+  accepted.choose(true, false);
+  accepted.markSeen('story-3');
+  assert.deepEqual([...boot({ local }).storage.seenStories()].sort(), ['story-2', 'story-3']);
+  // Withdrawing consent forgets the durable list.
+  accepted.choose(false, false);
+  assert.equal(local.has('hyperpedia-seen-v1'), false);
+});
+
+test('the opened-story list keeps only valid, recent entries', () => {
+  const local = new Map();
+  const storage = boot({ local }).storage;
+  storage.choose(true, false);
+  const day = 24 * 60 * 60 * 1000;
+  local.set(
+    'hyperpedia-seen-v1',
+    JSON.stringify({
+      recent: Date.now() - day,
+      old: Date.now() - 16 * day,
+      future: Date.now() + day,
+      text: 'gisteren',
+      ['x'.repeat(201)]: Date.now(),
+    }),
+  );
+  assert.deepEqual([...boot({ local }).storage.seenStories()], ['recent']);
+  for (const value of ['[1,2]', '"tekst"', 'null', '{']) {
+    local.set('hyperpedia-seen-v1', value);
+    assert.equal(boot({ local }).storage.seenStories().size, 0, value);
+  }
+  storage.markSeen('');
+  storage.markSeen('y'.repeat(201));
+  storage.markSeen(42);
+  assert.equal(boot({ local }).storage.seenStories().size, 0);
+});

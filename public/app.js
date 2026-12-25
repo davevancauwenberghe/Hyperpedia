@@ -182,3 +182,23 @@ if (routeReplies) {
     routeReplies.open = true;
   });
 }
+
+// "Nieuw" disappears for stories this browser has opened (see storage.js); after two weeks the
+// server stops showing it to everyone. Cards added later by pagination are checked as well.
+const openedStory = document.querySelector('[data-new-story]');
+if (openedStory) window.hyperpediaStorage.markSeen(openedStory.dataset.newStory);
+const hideSeenBadges = (root) => {
+  const badges = root.querySelectorAll('.new-badge');
+  if (!badges.length) return;
+  const seen = window.hyperpediaStorage.seenStories();
+  for (const badge of badges)
+    if (seen.has(badge.closest('[data-story-id]')?.dataset.storyId)) badge.remove();
+};
+hideSeenBadges(document);
+// Going back to a list restores it from the back/forward cache without running scripts again.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) hideSeenBadges(document);
+});
+const storyGrid = document.querySelector('[data-post-grid]');
+if (storyGrid)
+  new MutationObserver(() => hideSeenBadges(storyGrid)).observe(storyGrid, { childList: true });
