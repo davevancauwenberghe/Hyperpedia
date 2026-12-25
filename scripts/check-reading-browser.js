@@ -569,7 +569,11 @@ async function run() {
     const first = await consenting.newPage();
     await first.goto(base);
     await first.locator('[data-consent-accept]').click();
-    await first.goto(base + '/posts/story-new');
+    assert.equal(await first.locator(newBadge).count(), 1);
+    // Opening the story in another tab drops the label in this one without a reload.
+    const second = await consenting.newPage();
+    await second.goto(base + '/posts/story-new');
+    await first.locator(newBadge).waitFor({ state: 'detached' });
     const later = await consenting.newPage();
     await later.goto(base);
     await later.locator('[data-post-grid]').waitFor();

@@ -46,6 +46,7 @@ function boot({ local = new Map(), session = new Map(), blocked = false } = {}) 
     CustomEvent: class {},
     document: {
       documentElement: root,
+      addEventListener() {},
       querySelector: (selector) =>
         selector === '.theme-toggle' ? toggle : selector.includes('theme-color') ? meta : null,
       querySelectorAll: (selector) => (selector === 'select[data-reading-size]' ? [control] : []),

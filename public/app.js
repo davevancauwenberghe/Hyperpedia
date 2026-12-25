@@ -199,6 +199,15 @@ hideSeenBadges(document);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) hideSeenBadges(document);
 });
+// A story opened in another tab (shared only with consent) updates this list right away, and a
+// tab that comes back into view checks again in case it missed the change.
+window.addEventListener('storage', (event) => {
+  if (event.key === window.hyperpediaStorage.seenKey || event.key === null)
+    hideSeenBadges(document);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') hideSeenBadges(document);
+});
 // Pagination may replace the whole archive section after a fetch, so watch its stable parent
 // rather than one grid.
 const archiveRoot = document.querySelector('[data-post-grid]')?.closest('main');

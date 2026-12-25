@@ -127,6 +127,7 @@
       if (persistent) write('localStorage', preferenceKey, preferences);
     },
     // The IDs of new stories this browser has opened.
+    seenKey,
     seenStories() {
       const durable =
         consent()?.preferences && !ephemeralChoice ? tidySeen('localStorage', seenKey) : {};
