@@ -13,7 +13,7 @@ const backend = http.createServer((req, res) => {
   res.setHeader('Content-Type', 'application/json');
   res.end(JSON.stringify(req.headers));
 });
-function request(ip) {
+function request(ip, client = {}) {
   return new Promise((resolve, reject) => {
     const req = https.request(
       {
@@ -21,6 +21,8 @@ function request(ip) {
         port: 18443,
         servername: 'hyperpedia.app',
         ca: fs.readFileSync(path.join(dir, 'hyperpedia.app.pem')),
+        // A client certificate, for the Authenticated Origin Pulls check.
+        ...client,
         agent: false,
         path: '/posts/archive-test?q=private-search',
         headers: {
@@ -39,8 +41,10 @@ function request(ip) {
           body += chunk;
         });
         res.on('end', () => {
+          if (res.statusCode !== 200)
+            return resolve({ status: res.statusCode, headers: res.headers, body });
           try {
-            resolve({ headers: res.headers, forwarded: JSON.parse(body) });
+            resolve({ status: 200, headers: res.headers, forwarded: JSON.parse(body) });
           } catch (error) {
             reject(error);
           }
@@ -162,8 +166,72 @@ async function eventually(check) {
       assert.match(access, /GET \/posts\/archive-test HTTP\/1\.1/);
       assert.doesNotMatch(access, /private-search|private-referrer|private-browser-identifier/);
     });
+    // While a deployment restarts the app, Apache answers with a short Dutch notice and
+    // Retry-After, and serves the app again on the very next request once it is back.
+    await new Promise((resolve) => backend.close(resolve));
+    const down = await request('192.0.2.10');
+    assert.equal(down.status, 503);
+    assert.match(down.body, /Hyperpedia wordt even bijgewerkt/);
+    assert.doesNotMatch(down.body, /Apache\//);
+    assert.equal(down.headers['retry-after'], '30');
+    await new Promise((resolve) => backend.listen(18082, '127.0.0.1', resolve));
+    assert.equal((await request('192.0.2.10')).status, 200, 'No retry pause after a restart');
+    // Authenticated Origin Pulls: once the CA file exists, only clients with a certificate it
+    // signed get through; a direct visitor without one fails the TLS handshake.
+    const pki = (...args) => execFileSync('openssl', args, { cwd: dir, stdio: 'ignore' });
+    pki(
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=Test origin pull CA',
+      '-keyout',
+      'aop-ca.key',
+      '-out',
+      'authenticated_origin_pull_ca.pem',
+    );
+    pki(
+      'req',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-subj',
+      '/CN=origin-pull.test',
+      '-keyout',
+      'aop-client.key',
+      '-out',
+      'aop-client.csr',
+    );
+    pki(
+      'x509',
+      '-req',
+      '-in',
+      'aop-client.csr',
+      '-CA',
+      'authenticated_origin_pull_ca.pem',
+      '-CAkey',
+      'aop-ca.key',
+      '-CAcreateserial',
+      '-days',
+      '1',
+      '-out',
+      'aop-client.pem',
+    );
+    docker('exec', name, 'httpd', '-f', '/hyperpedia-test/httpd.conf', '-k', 'graceful');
+    const pulled = {
+      cert: fs.readFileSync(path.join(dir, 'aop-client.pem')),
+      key: fs.readFileSync(path.join(dir, 'aop-client.key')),
+    };
+    await eventually(async () => {
+      await assert.rejects(request('192.0.2.10'), 'A request without a client certificate');
+    });
+    assert.equal((await request('192.0.2.10', pulled)).status, 200);
     console.log(
-      'Apache TLS, HSTS, trusted visitor IPs, spoofed-header rejection and minimal access logs: passed',
+      'Apache TLS, HSTS, trusted visitor IPs, spoofed-header rejection, minimal access logs, deployment restarts and origin pulls: passed',
     );
   } catch (error) {
     try {

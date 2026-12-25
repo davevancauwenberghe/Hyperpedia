@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 — 2026-12-25
+
+- Apache: `retry=0` on the proxy, so after a deployment restarts the app the next request reaches it again; the default kept answering 503 for a minute. Meanwhile visitors and crawlers get a short Dutch notice with `Retry-After: 30`.
+- Apache: Authenticated Origin Pulls, enforced as soon as Cloudflare's CA file is on the server, so requests straight to the server's IP no longer bypass Cloudflare. The README gives the rollout order.
+- Apache: TLS 1.2 and 1.3 only, no server version on Apache's own error pages, and the Cloudflare address list checked against Cloudflare's current list (unchanged).
+- `check-apache.js` covers the restart, the notice and the client-certificate requirement.
+
 ## 0.9.0 — 2026-12-25
 
 - List stories added from now on first in "Alle verhalen", newest on top, so a new story opens page 1 and moves down as more arrive. The stories that were already in the archive keep their alphabetical order after them. Search results still rank by relevance.
