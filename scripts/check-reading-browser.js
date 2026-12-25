@@ -552,6 +552,14 @@ async function run() {
     await reader.locator(newBadge).waitFor({ state: 'detached' });
     await reader.goto(base);
     assert.equal(await reader.locator(newBadge).count(), 0);
+    // Pagination that fetches another page replaces the whole archive section; the label stays
+    // gone when the first page comes back.
+    await reader.locator('[data-page-links] a.page-link').last().click();
+    await reader.waitForURL(/[?&]page=/);
+    await reader.locator('[data-page-links] a.page-link', { hasText: /^1$/ }).click();
+    await reader.waitForURL((url) => !url.searchParams.has('page'));
+    await reader.locator('.stories-index [data-story-id="story-new"]').waitFor();
+    assert.equal(await reader.locator(newBadge).count(), 0);
     // A new tab is a new session; without consent nothing was kept.
     const laterTab = await visitor.newPage();
     await laterTab.goto(base);

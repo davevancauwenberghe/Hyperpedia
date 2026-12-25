@@ -199,6 +199,11 @@ hideSeenBadges(document);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) hideSeenBadges(document);
 });
-const storyGrid = document.querySelector('[data-post-grid]');
-if (storyGrid)
-  new MutationObserver(() => hideSeenBadges(storyGrid)).observe(storyGrid, { childList: true });
+// Pagination may replace the whole archive section after a fetch, so watch its stable parent
+// rather than one grid.
+const archiveRoot = document.querySelector('[data-post-grid]')?.closest('main');
+if (archiveRoot)
+  new MutationObserver(() => hideSeenBadges(archiveRoot)).observe(archiveRoot, {
+    childList: true,
+    subtree: true,
+  });

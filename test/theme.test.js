@@ -207,6 +207,15 @@ test('the opened-story list keeps only valid, recent entries', () => {
     }),
   );
   assert.deepEqual([...boot({ local }).storage.seenStories()], ['recent']);
+  // Reading writes the cleaned list back: expired entries do not linger in storage.
+  assert.deepEqual(Object.keys(JSON.parse(local.get('hyperpedia-seen-v1'))), ['recent']);
+  local.set('hyperpedia-seen-v1', JSON.stringify({ old: Date.now() - 16 * day }));
+  const session = new Map([
+    ['hyperpedia-session-seen-v1', JSON.stringify({ old: Date.now() - 16 * day })],
+  ]);
+  boot({ local, session });
+  assert.equal(local.has('hyperpedia-seen-v1'), false);
+  assert.equal(session.has('hyperpedia-session-seen-v1'), false);
   for (const value of ['[1,2]', '"tekst"', 'null', '{']) {
     local.set('hyperpedia-seen-v1', value);
     assert.equal(boot({ local }).storage.seenStories().size, 0, value);

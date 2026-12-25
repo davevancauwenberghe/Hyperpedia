@@ -67,6 +67,13 @@
         .slice(-500),
     );
   };
+  // Reads also write back, so expired or malformed entries never stay past their 15 days.
+  const tidySeen = (area, key) => {
+    const seen = cleanSeen(read(area, key));
+    if (Object.keys(seen).length) write(area, key, seen);
+    else remove(area, key);
+    return seen;
+  };
   // Withdrawing the preferences consent forgets everything it allowed to persist.
   const forgetPreferences = () => {
     remove('localStorage', preferenceKey);
@@ -79,6 +86,8 @@
     remove('localStorage', consentKey);
     forgetPreferences();
   }
+  tidySeen('sessionStorage', sessionSeenKey);
+  if (choice?.preferences) tidySeen('localStorage', seenKey);
   let preferences = clean(read('sessionStorage', sessionKey));
   if (choice?.preferences)
     preferences = {
@@ -120,10 +129,8 @@
     // The IDs of new stories this browser has opened.
     seenStories() {
       const durable =
-        consent()?.preferences && !ephemeralChoice ? cleanSeen(read('localStorage', seenKey)) : {};
-      return new Set(
-        Object.keys({ ...cleanSeen(read('sessionStorage', sessionSeenKey)), ...durable }),
-      );
+        consent()?.preferences && !ephemeralChoice ? tidySeen('localStorage', seenKey) : {};
+      return new Set(Object.keys({ ...tidySeen('sessionStorage', sessionSeenKey), ...durable }));
     },
     markSeen(id) {
       if (typeof id !== 'string' || !id || id.length > 200) return;
