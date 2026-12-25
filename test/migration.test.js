@@ -35,7 +35,7 @@ test('migration verification preserves a complete data copy, including the origi
     );
     const adminFile = path.join(source, 'hyperpedia-admin.json');
     const admin = fs.readFileSync(adminFile);
-    // A real Fly volume may still use the legacy server-side filenames.
+    // Older data directories may still use the legacy server-side filenames.
     fs.renameSync(adminFile, path.join(source, 'hyper-admin.json'));
     fs.renameSync(
       path.join(source, 'hyperpedia-posts.json'),

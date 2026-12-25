@@ -4,8 +4,19 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// Every temporary data directory is removed once this file's tests have finished.
+const tempDirs = [];
+function tempDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+test.after(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('admin passwords are hashed and verifiable', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   delete require.cache[require.resolve('../src/store')];
   const store = require('../src/store');
@@ -18,7 +29,7 @@ test('admin passwords are hashed and verifiable', () => {
 });
 
 test('legacy embedded read counts are migrated into durable read metrics', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   delete require.cache[require.resolve('../src/store')];
   const store = require('../src/store');
@@ -41,7 +52,7 @@ test('legacy embedded read counts are migrated into durable read metrics', () =>
 });
 
 test('editing a legacy post preserves embedded read counts before stripping old fields', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   delete require.cache[require.resolve('../src/store')];
   const store = require('../src/store');
@@ -57,7 +68,7 @@ test('editing a legacy post preserves embedded read counts before stripping old 
 });
 
 test('corrupt archive fails closed instead of silently overwriting stories', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   delete require.cache[require.resolve('../src/store')];
   const store = require('../src/store');
@@ -69,7 +80,7 @@ test('corrupt archive fails closed instead of silently overwriting stories', () 
 });
 
 test('cached archive snapshots cannot mutate durable data and external replacements invalidate the cache', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   delete require.cache[require.resolve('../src/store')];
   const store = require('../src/store');
@@ -87,7 +98,7 @@ test('cached archive snapshots cannot mutate durable data and external replaceme
 });
 
 test('async password checks retain compatibility and malformed credentials fail safely', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyperpedia-'));
+  const dir = tempDir('hyperpedia-');
   process.env.DATA_DIR = dir;
   delete require.cache[require.resolve('../src/store')];
   const store = require('../src/store');

@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { launchBrowser } = require('./browser');
 process.env.DATA_DIR = fs.mkdtempSync(os.tmpdir() + '/hyper-security-browser-');
 process.env.SESSION_SECRET = 'browser-security-fixture-'.repeat(3);
 delete process.env.SITE_URL;
@@ -21,11 +21,7 @@ const { server } = require('../src/server');
   try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const base = 'http://127.0.0.1:' + server.address().port;
-    browser = await chromium.launch({
-      headless: true,
-      executablePath: process.env.BROWSER_EXECUTABLE || undefined,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
-    });
+    browser = await launchBrowser();
     const context = await browser.newContext();
     await context.addInitScript(() => {
       window.cspViolations = [];
@@ -75,10 +71,14 @@ const { server } = require('../src/server');
     const picker = page.locator('[data-page-select]');
     await picker.focus();
     const before = page.url();
-    await picker.press('ArrowDown');
+    // Choosing a page must not navigate by itself. selectOption fires the same input and
+    // change events in every engine; ArrowDown opens the native menu on macOS instead.
+    await picker.selectOption('2');
     assert.equal(page.url(), before);
     assert.equal(await picker.inputValue(), '2');
-    await picker.press('Tab');
+    // Submit with the keyboard. Focus the Ga button directly: WebKit on macOS, like
+    // Safari by default, does not move Tab focus to buttons.
+    await page.locator('[data-page-picker] button[type="submit"]').focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(
       () => document.querySelector('[data-post-grid]').dataset.page === '2',

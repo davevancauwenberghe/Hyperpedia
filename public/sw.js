@@ -76,7 +76,9 @@ self.addEventListener('fetch', (event) => {
         }
       })(),
     );
-  } else if (assets.includes(url.pathname)) {
+  } else if (!url.search && assets.includes(url.pathname)) {
+    // Versioned asset URLs are immutable in the HTTP cache; only the offline page's own
+    // unversioned requests need the shell cache.
     event.respondWith(
       (async () => {
         const cache = await caches.open(cacheName);

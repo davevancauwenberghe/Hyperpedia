@@ -7,6 +7,10 @@
     : 'normal';
   const readingWidth = window.hyperpediaStorage.get('reading-width');
   document.documentElement.dataset.readingWidth = readingWidth === 'focused' ? 'focused' : 'wide';
+  // Focus mode hides the header and sidebar; applying it here avoids a visible jump.
+  document.documentElement.dataset.readingFocus = String(
+    window.hyperpediaStorage.get('reading-focus') === 'true',
+  );
   const theme =
     saved === 'dark' || saved === 'light'
       ? saved

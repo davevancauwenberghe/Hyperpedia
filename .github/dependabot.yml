@@ -18,3 +18,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # A new Node major is adopted by hand once it is LTS, together with the CI matrix and
+    # README. The floating node:26-trixie-slim tag picks up Node 26 patches whenever the
+    # image is rebuilt with a fresh pull, so Dependabot has nothing else to propose here.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']

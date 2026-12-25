@@ -235,6 +235,15 @@ function savePosts(posts) {
   // Our own writes already have a valid snapshot: do not parse a second copy
   // of all story text on the next read. External replacements still invalidate it.
   jsonCache.set(storePath, { signature: fileSignature(storePath), value: stored });
+  // The legacy file is never read again once the current one exists. Retire it, so a
+  // deleted or edited story does not linger there; its bytes went into the backups when
+  // the current file was first written.
+  try {
+    fs.rmSync(legacyStorePath, { force: true });
+    jsonCache.delete(legacyStorePath);
+  } catch (error) {
+    console.error('Could not remove the legacy archive file:', error.message);
+  }
 }
 
 let metricsSource;
@@ -305,6 +314,15 @@ function purgePostRead(id) {
   flushReadMetrics();
   const posts = Object.assign(Object.create(null), getReadMetrics().posts);
   posts[id] = { read_count: 0, purged_at: new Date().toISOString() };
+  writeJson(readMetricsPath, { posts });
+}
+// A deleted story keeps no read total behind.
+function removePostRead(id) {
+  flushReadMetrics();
+  pendingReads.delete(id);
+  const posts = Object.assign(Object.create(null), getReadMetrics().posts);
+  if (!Object.prototype.hasOwnProperty.call(posts, id)) return;
+  delete posts[id];
   writeJson(readMetricsPath, { posts });
 }
 function getStats() {
@@ -414,6 +432,7 @@ module.exports = {
   startReadMetricsFlusher,
   stopReadMetricsFlusher,
   purgePostRead,
+  removePostRead,
   getStats,
   getAdmin,
   saveAdmin,

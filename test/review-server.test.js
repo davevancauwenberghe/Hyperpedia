@@ -341,3 +341,249 @@ test('public counters require an explicit first-party consent signal, deduplicat
   assert.ok(Number(limited.headers.get('retry-after')) > 0);
   assert.equal(store.getStats().readCount, 30);
 });
+
+test('deleting a story needs confirmation and the current revision, and leaves no read total behind', async (t) => {
+  const { store, base, cookie, dir } = await fixture(t, [
+    { id: 'gone €1', title: 'Te verwijderen', author: 'Lezer', replies: [{ body: 'Oud' }] },
+  ]);
+  // Untouched legacy reply IDs elsewhere must not block the deletion.
+  const legacy = { id: 'legacy', title: 'Ouder verhaal', replies: [{ id: 7, body: 'Numeriek' }] };
+  fs.writeFileSync(
+    path.join(dir, 'hyperpedia-posts.json'),
+    JSON.stringify({ posts: [...store.allPosts(), legacy] }),
+  );
+  const route = `/admin/delete/${encodeURIComponent('gone €1')}`;
+  const story = await (
+    await fetch(`${base}/posts/${encodeURIComponent('gone €1')}`, { headers: { cookie } })
+  ).text();
+  assert.ok(story.includes(`href="${route}"`));
+  const page = await fetch(base + route, { headers: { cookie } });
+  assert.equal(page.status, 200);
+  const confirmation = await page.text();
+  assert.match(confirmation, /Verhaal verwijderen\?/);
+  assert.match(confirmation, /back-ups/);
+  const revision = confirmation.match(/name="revision" value="([^"]+)"/)[1];
+  store.recordPostRead('gone €1');
+  store.flushReadMetrics();
+  const post = (body) =>
+    fetch(base + route, { method: 'POST', headers: { cookie }, body, redirect: 'manual' });
+  assert.equal((await post(new URLSearchParams({ revision }))).status, 400);
+  const stale = await post(new URLSearchParams({ revision: 'old', confirmation: 'yes' }));
+  assert.equal(stale.status, 409);
+  assert.match(await stale.text(), /Er is niets verwijderd/);
+  assert.equal(store.allPosts().length, 2);
+  const deleted = await post(new URLSearchParams({ revision, confirmation: 'yes' }));
+  assert.equal(deleted.status, 302);
+  assert.equal(deleted.headers.get('location'), '/admin');
+  assert.deepEqual(
+    store.allPosts().map((item) => item.id),
+    ['legacy'],
+  );
+  assert.equal(store.allPosts()[0].replies[0].id, 7);
+  const metrics = JSON.parse(fs.readFileSync(path.join(dir, 'hyperpedia-read-metrics.json')));
+  assert.equal(Object.hasOwn(metrics.posts, 'gone €1'), false);
+  assert.equal((await fetch(`${base}/posts/${encodeURIComponent('gone €1')}`)).status, 404);
+  assert.equal(
+    (
+      await fetch(base + route, {
+        method: 'POST',
+        body: new URLSearchParams({ revision }),
+        redirect: 'manual',
+      })
+    ).status,
+    302,
+    'Deleting requires an administrator',
+  );
+});
+
+test('rejected administrator forms explain why and keep the submitted text', async (t) => {
+  const { base, cookie, revision } = await fixture(t, [
+    { id: 'one', title: 'Een verhaal', author: 'Lezer', body: 'Tekst' },
+    { id: 'two', title: 'Tweede', author: 'Lezer', body: 'Tekst' },
+    { id: 'three', title: 'Derde', author: 'Lezer', body: 'Tekst' },
+  ]);
+  const edit = await fetch(base + '/admin/edit/one', {
+    method: 'POST',
+    headers: { cookie },
+    body: new URLSearchParams({
+      revision: await revision('/admin/edit/one'),
+      title: 'Nieuwe <titel>',
+      author: 'Lezer',
+      body: '   ',
+    }),
+  });
+  assert.equal(edit.status, 400);
+  assert.match(edit.headers.get('content-type'), /text\/html/);
+  const html = await edit.text();
+  assert.match(html, /Je wijziging is niet opgeslagen/);
+  assert.match(html, /Vul een titel, auteur en tekst in/);
+  assert.match(html, /Titel: Nieuwe &lt;titel&gt;/);
+  assert.match(html, /href="\/admin\/edit\/one"/);
+  const reply = await fetch(base + '/admin/reply/one', {
+    method: 'POST',
+    headers: { cookie },
+    body: new URLSearchParams({ originalReplier: 'x'.repeat(201), author: 'Beheer', body: 'Hoi' }),
+  });
+  assert.equal(reply.status, 400);
+  const replyHtml = await reply.text();
+  assert.match(replyHtml, /Namen mogen hoogstens 200 tekens/);
+  assert.match(replyHtml, /Naam beheerder: Beheer/);
+  assert.match(replyHtml, /href="\/posts\/one"/);
+  const paths = await fetch(base + '/admin/leesroutes', {
+    method: 'POST',
+    headers: { cookie },
+    body: new URLSearchParams({
+      revision: await revision('/admin/leesroutes'),
+      title: 'Dubbel',
+      post1: 'one',
+      post2: 'one',
+      post3: 'two',
+    }),
+  });
+  assert.equal(paths.status, 400);
+  const pathsHtml = await paths.text();
+  assert.match(pathsHtml, /Kies drie tot vijf verschillende, bestaande verhalen/);
+  assert.match(pathsHtml, /Verhalen: one, one, two/);
+  const anonymous = await fetch(base + '/admin/edit/one', {
+    method: 'POST',
+    body: new URLSearchParams({ title: '', body: '', author: '' }),
+    redirect: 'manual',
+  });
+  assert.equal(anonymous.status, 302, 'Visitors without a session never see form details');
+});
+
+test('an expired administrator session keeps the submitted text instead of discarding it', async (t) => {
+  const { store, base, cookie, revision } = await fixture(t, [
+    { id: 'one', title: 'Een verhaal', author: 'Lezer', body: 'Tekst' },
+  ]);
+  const current = await revision('/admin/edit/one');
+  // The signed cookie stays genuine while its server-side session is gone, as after a restart.
+  await fetch(base + '/logout', { method: 'POST', headers: { cookie }, redirect: 'manual' });
+  const response = await fetch(base + '/admin/edit/one', {
+    method: 'POST',
+    headers: { cookie },
+    body: new URLSearchParams({
+      revision: current,
+      title: 'Een verhaal',
+      author: 'Lezer',
+      body: 'Mijn lange <bewerking>',
+    }),
+    redirect: 'manual',
+  });
+  assert.equal(response.status, 401);
+  const html = await response.text();
+  assert.match(html, /Je beheersessie is verlopen/);
+  assert.match(html, /Mijn lange &lt;bewerking&gt;/);
+  assert.match(html, /href="\/login"/);
+  assert.doesNotMatch(html, /Uitloggen/);
+  assert.equal(store.allPosts()[0].body, 'Tekst');
+  const forged = await fetch(base + '/admin/edit/one', {
+    method: 'POST',
+    headers: { cookie: `hyperpedia_session=${'a'.repeat(64)}.${'b'.repeat(64)}` },
+    body: new URLSearchParams({ body: 'x' }),
+    redirect: 'manual',
+  });
+  assert.equal(forged.status, 302, 'Only genuine cookies get the draft page');
+});
+
+test('public pages may be cached at the edge for five minutes, private and failed ones never', async (t) => {
+  const { base, cookie } = await fixture(t, [
+    { id: 'one', title: 'Een verhaal', author: 'Lezer', body: 'Tekst' },
+    { id: 'two', title: 'Tweede', author: 'Lezer', body: 'Tekst' },
+  ]);
+  const edge = async (route, headers = {}) => {
+    const response = await fetch(base + route, { headers, redirect: 'manual' });
+    return [response.status, response.headers.get('cloudflare-cdn-cache-control')];
+  };
+  for (const route of ['/', '/posts/one', '/leesroutes', '/sitemap.xml', '/llms.txt'])
+    assert.deepEqual(await edge(route), [200, 'max-age=300'], route);
+  assert.equal((await fetch(base + '/')).headers.get('cache-control'), 'no-cache');
+  assert.deepEqual(await edge('/posts/one', { cookie }), [200, null]);
+  assert.deepEqual(await edge('/admin', { cookie }), [200, null]);
+  assert.deepEqual(await edge('/posts/missing'), [404, null]);
+  assert.deepEqual(await edge('/healthz'), [200, null]);
+  assert.deepEqual(await edge('/login'), [200, null]);
+  const read = await fetch(base + '/posts/one/read', {
+    method: 'POST',
+    headers: { origin: base, 'x-hyperpedia-consent': 'statistics' },
+  });
+  assert.equal(read.headers.get('cloudflare-cdn-cache-control'), null);
+});
+
+test('the last story cannot be deleted, because a production start requires an archive', async (t) => {
+  const { store, base, cookie } = await fixture(t, [
+    { id: 'only', title: 'Enige', author: 'Lezer', body: 'Tekst' },
+  ]);
+  const page = await (await fetch(base + '/admin/delete/only', { headers: { cookie } })).text();
+  const revision = page.match(/name="revision" value="([^"]+)"/)[1];
+  const response = await fetch(base + '/admin/delete/only', {
+    method: 'POST',
+    headers: { cookie },
+    body: new URLSearchParams({ revision, confirmation: 'yes' }),
+  });
+  assert.equal(response.status, 409);
+  assert.match(await response.text(), /Het laatste verhaal blijft staan/);
+  assert.equal(store.allPosts().length, 1);
+});
+
+test('the first save retires the legacy archive file, whose bytes stay in the backups', async (t) => {
+  const { store, base, cookie, revision, dir } = await fixture(t, [
+    { id: 'keep', title: 'Blijft', author: 'Lezer', body: 'Tekst' },
+    { id: 'gone', title: 'Weg', author: 'Lezer', body: 'PRIVATE-TEXT' },
+  ]);
+  const current = path.join(dir, 'hyperpedia-posts.json');
+  const legacy = path.join(dir, 'hyper-posts.json');
+  fs.renameSync(current, legacy);
+  assert.equal(store.allPosts().length, 2, 'The legacy file is still read');
+  const response = await fetch(base + '/admin/delete/gone', {
+    method: 'POST',
+    headers: { cookie },
+    body: new URLSearchParams({
+      revision: await revision('/admin/delete/gone'),
+      confirmation: 'yes',
+    }),
+    redirect: 'manual',
+  });
+  assert.equal(response.status, 302);
+  assert.equal(fs.existsSync(legacy), false);
+  assert.doesNotMatch(fs.readFileSync(current, 'utf8'), /PRIVATE-TEXT/);
+  assert.match(fs.readFileSync(`${current}.bak`, 'utf8'), /PRIVATE-TEXT/);
+});
+
+test('an expired session never shows a draft for delete, purge or reset forms', async (t) => {
+  const { base, cookie, revision } = await fixture(t, [
+    {
+      id: 'one',
+      title: 'Een verhaal',
+      author: 'Lezer',
+      body: 'Tekst',
+      replies: [{ id: 'r1', body: 'Hoi' }],
+    },
+    { id: 'two', title: 'Tweede', author: 'Lezer', body: 'Tekst' },
+  ]);
+  const current = await revision('/admin/edit/one');
+  await fetch(base + '/logout', { method: 'POST', headers: { cookie }, redirect: 'manual' });
+  for (const route of [
+    '/admin/reply/one/r1/delete',
+    '/admin/delete/one',
+    '/admin/read-metrics/one/purge',
+    '/admin/leesroutes/reset',
+  ]) {
+    const response = await fetch(base + route, {
+      method: 'POST',
+      headers: { cookie },
+      body: new URLSearchParams({ revision: current, confirmation: 'yes' }),
+      redirect: 'manual',
+    });
+    assert.equal(response.status, 401, route);
+    assert.doesNotMatch(await response.text(), /Jouw invoer/, route);
+  }
+  const reply = await fetch(base + '/admin/reply/one', {
+    method: 'POST',
+    headers: { cookie },
+    body: new URLSearchParams({ author: 'Beheer', body: 'Mijn reactie' }),
+    redirect: 'manual',
+  });
+  assert.equal(reply.status, 401);
+  assert.match(await reply.text(), /Naam beheerder: Beheer/);
+});

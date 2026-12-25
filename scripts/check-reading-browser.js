@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { launchBrowser } = require('./browser');
 process.env.DATA_DIR = fs.mkdtempSync(os.tmpdir() + '/hyper-reading-ui-');
 process.env.SESSION_SECRET = 'x'.repeat(32);
 delete process.env.SITE_URL;
@@ -40,17 +40,7 @@ async function run() {
   try {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch({
-      headless: true,
-      executablePath: process.env.BROWSER_EXECUTABLE || undefined,
-      args: [
-        '--no-sandbox',
-        '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-      ],
-    });
+    browser = await launchBrowser({ softwareGl: true });
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
     });
@@ -73,6 +63,8 @@ async function run() {
     assert.equal(await page.locator('.reply:target').count(), 1);
     await page.goto(schema.comment[1].author.url);
     await page.locator('.attribution-page .back-link').click();
+    // Firefox applies :target a moment after the navigation commits; wait instead of sampling.
+    await page.locator('.reply:target').waitFor();
     assert.equal(await page.locator('.reply:target').count(), 1);
     assert.equal(await page.locator('.reading-preferences').evaluate((el) => el.open), false);
     await page.locator('.reading-preferences summary').click();
@@ -110,6 +102,17 @@ async function run() {
     await page.locator('select[data-reading-width]').selectOption('focused');
     await page.locator('[data-focus-toggle]').click();
     assert.equal(await page.locator('.site-header').isVisible(), false);
+    // Stored focus mode applies before paint on story pages, and never on other pages.
+    const focusedStory = page.url();
+    await page.reload();
+    assert.equal(await page.locator('.site-header').isVisible(), false);
+    assert.equal(await page.locator('[data-focus-toggle]').getAttribute('aria-pressed'), 'true');
+    for (const route of ['/', '/leeslijst']) {
+      await page.goto(base + route);
+      assert.equal(await page.locator('.site-header').isVisible(), true, route);
+      assert.equal(await page.locator('.site-footer').isVisible(), true, route);
+    }
+    await page.goto(focusedStory);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-focus-toggle]').getAttribute('aria-pressed'), 'false');
     await page.locator('.reading-preferences summary').click();
@@ -185,20 +188,29 @@ async function run() {
             { id: 'story-3', title: '<img src=x onerror=alert(1)>', savedAt },
             { id: 'deleted', title: 'Verwijderd verhaal', savedAt },
             { id: '\ud800', title: 'Ongeldige link', savedAt },
+            // Saved while the device clock ran an hour ahead.
+            { id: 'story-2', title: 'Klok liep voor', savedAt: savedAt + 3600_000 },
           ],
         }),
       );
     });
     await page.goto(base + '/leeslijst');
-    await page.locator('[data-saved-list] a').waitFor();
+    // Saved entries render from storage at once; the catalog then marks deleted stories.
+    await page.locator('[data-saved-list][data-catalog="loaded"]').waitFor();
     assert.equal(await page.locator('[data-saved-list] img').count(), 0);
     assert.match(await page.locator('[data-saved-list]').textContent(), /niet meer beschikbaar/);
+    const clamped = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('hyperpedia-reading-v2')).saved.find(
+        (entry) => entry.id === 'story-2',
+      ),
+    );
+    assert.ok(clamped && clamped.savedAt <= Date.now(), 'Clock skew keeps the entry, clamped');
     await page.route('**/leeslijst/catalogus.json', (route) => route.abort());
     await page.reload();
     await page.waitForFunction(() =>
       document.querySelector('[data-library-status]').textContent.includes('actuele verhalenlijst'),
     );
-    assert.equal(await page.locator('[data-remove-bookmark]').count(), 2);
+    assert.equal(await page.locator('[data-remove-bookmark]').count(), 3);
     assert.equal(await page.locator('[data-saved-list] img').count(), 0);
     assert.equal(
       await page.locator('[data-saved-list] a').first().textContent(),
@@ -230,8 +242,14 @@ async function run() {
     await stalledPage.clock.install();
     await stalledPage.route('**/leeslijst/catalogus.json', () => {});
     await stalledPage.goto(base + '/leeslijst');
-    await stalledPage.clock.runFor(8001);
     await stalledPage.locator('[data-remove-bookmark]').waitFor();
+    assert.equal(
+      await stalledPage.locator('[data-saved-list] a').getAttribute('href'),
+      '/posts/story-0',
+      'Saved stories are usable before the catalog answers',
+    );
+    await stalledPage.clock.runFor(8001);
+    await stalledPage.locator('[data-saved-list][data-catalog="failed"]').waitFor();
     assert.equal(
       await stalledPage.locator('[data-saved-list] a').getAttribute('href'),
       '/posts/story-0',
@@ -246,7 +264,7 @@ async function run() {
     await stalledContext.close();
     await page.locator('[data-clear-library]').click();
     await page.locator('[data-cancel-clear]').click();
-    assert.equal(await page.locator('[data-remove-bookmark]').count(), 2);
+    assert.equal(await page.locator('[data-remove-bookmark]').count(), 3);
     await page.locator('[data-clear-library]').click();
     await page.locator('[data-confirm-clear]').click();
     assert.equal(await page.locator('[data-remove-bookmark]').count(), 0);
@@ -406,7 +424,7 @@ async function run() {
     );
     await blockedPage.keyboard.press('Escape');
     await blockedPage.goto(base + '/privacy');
-    await blockedPage.locator('[data-consent-reject]').first().click();
+    await blockedPage.locator('[data-privacy-form] [data-consent-reject]').click();
     assert.match(
       await blockedPage.locator('[data-privacy-status]').textContent(),
       /alleen voor deze pagina/,

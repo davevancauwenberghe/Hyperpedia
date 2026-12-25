@@ -7,9 +7,15 @@ const { layout } = require('./layout');
 const { getSiteUrl, redirectToCanonicalOrigin } = require('./origin');
 const { send, redirect } = require('./http');
 const { securityHeaders } = require('./security');
-const { serveAsset } = require('./assets');
+const { serveAsset, assetUrl } = require('./assets');
 const { createAdminRoutes } = require('./admin-routes');
-const { adminReplyForm, formatNumber, postRevision } = require('./admin-ui');
+const {
+  adminReplyForm,
+  formatNumber,
+  postRevision,
+  formDraft,
+  unsavedPage,
+} = require('./admin-ui');
 const { createReadTracking } = require('./read-tracking');
 const { attributionPath, authorData, replyKey, replyAnchor, replyHref } = require('./reading');
 const readingUi = require('./reading-ui');
@@ -17,7 +23,7 @@ const { privacyPage } = require('./privacy');
 const { robotsText, llmsText } = require('./discovery');
 const { createReadingPages, availablePaths } = require('./reading-pages');
 const { createAuth } = require('./auth');
-const { createLoginBodyReader } = require('./forms');
+const { createLoginBodyReader, readForm } = require('./forms');
 const { searchPosts, storiesOfTheDay, pageSize, archiveIndex } = require('./archive');
 const store = require('./store');
 const { allPosts, getPost, flushReadMetrics, startReadMetricsFlusher, stopReadMetricsFlusher } =
@@ -48,7 +54,7 @@ function renderStoriesOfTheDay(posts) {
     .join('');
   if (posts.length === 1)
     return `<div class="daily-story-frame"><div class="daily-story-track">${slides}</div></div>`;
-  return `<div class="daily-story-frame" data-daily-stories><div class="daily-story-track" aria-live="polite">${slides}</div><div class="daily-story-controls"><button type="button" class="daily-story-arrow" data-daily-prev aria-label="Vorig verhaal">${icon('left')}</button><div class="daily-story-dots" aria-label="Verhalen van de dag navigatie">${dots}</div><button type="button" class="daily-story-arrow" data-daily-next aria-label="Volgend verhaal">${icon('right')}</button></div></div>`;
+  return `<div class="daily-story-frame" data-daily-stories><div class="daily-story-track" aria-live="polite">${slides}</div><div class="daily-story-controls" hidden><button type="button" class="daily-story-arrow" data-daily-prev aria-label="Vorig verhaal">${icon('left')}</button><div class="daily-story-dots" role="group" aria-label="Verhalen van de dag">${dots}</div><button type="button" class="daily-story-arrow" data-daily-next aria-label="Volgend verhaal">${icon('right')}</button></div></div>`;
 }
 function homepageStructuredData(posts, req) {
   const siteUrl = getSiteUrl(req);
@@ -112,10 +118,21 @@ function requireAdmin(req, res) {
   }
   return false;
 }
+// Snapshot posts are frozen and replaced whenever the archive changes, so a preview
+// computed once per post object can never go stale.
+const cardPreviews = new WeakMap();
+function cardPreview(post) {
+  let preview = cardPreviews.get(post);
+  if (preview === undefined) {
+    preview = escapeHtml(previewText(post.body, 230));
+    cardPreviews.set(post, preview);
+  }
+  return preview;
+}
 function postCard(post, { backPath = '' } = {}) {
   const url = `/posts/${encodeURIComponent(post.id)}${backPath && backPath !== '/' ? `?from=${encodeURIComponent(backPath)}` : ''}`;
   const labels = post.labels || [];
-  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h2><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(previewText(post.body, 230))}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${(post.replies || []).length ? `<span class="reply-count">${post.replies.length} reactie${post.replies.length === 1 ? '' : 's'}</span>` : ''}</div></article>`;
+  return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${(post.replies || []).length ? `<span class="reply-count">${post.replies.length} reactie${post.replies.length === 1 ? '' : 's'}</span>` : ''}</div></article>`;
 }
 
 function pageUrl({ q = '', label = '', page = 1, perPage = POSTS_PER_PAGE } = {}) {
@@ -172,16 +189,22 @@ function renderReplies(post, { admin = false } = {}) {
 
 function storySidebar(post, archive) {
   const labels = new Set(post.labels || []);
-  const related = archive
-    .filter((item) => item.id !== post.id)
-    .map((item) => ({
-      item,
-      overlap: (item.labels || []).filter((label) => labels.has(label)).length,
-    }))
-    .filter(({ overlap }) => overlap > 0)
-    .sort((a, b) => b.overlap - a.overlap || a.item.title.localeCompare(b.item.title, 'nl'))
-    .slice(0, 3)
-    .map(({ item }) => item);
+  // One pass over the title-sorted snapshot: keep the three stories that share the most
+  // themes, with title order breaking ties.
+  const best = [];
+  if (labels.size)
+    for (const item of archiveIndex(archive).ordered) {
+      if (item.id === post.id) continue;
+      const overlap = (item.labels || []).filter((label) => labels.has(label)).length;
+      if (!overlap) continue;
+      let index = best.length;
+      while (index > 0 && best[index - 1].overlap < overlap) index--;
+      if (index < 3) {
+        best.splice(index, 0, { item, overlap });
+        best.length = Math.min(best.length, 3);
+      }
+    }
+  const related = best.map(({ item }) => item);
   return `<aside class="story-sidebar" id="related-stories" aria-label="Verder in het archief">${labels.size ? `<section class="sidebar-panel"><p class="eyebrow">In dit verhaal</p><h2>Thema's</h2><div class="labels">${[...labels].map((label) => `<a class="label" href="/?label=${encodeURIComponent(label)}">${escapeHtml(label)}</a>`).join('')}</div></section>` : ''}${related.length ? `<section class="sidebar-panel related-stories"><p class="eyebrow">Verder lezen</p><h2>Misschien herken je dit ook</h2>${related.map((item) => `<a class="related-story" href="/posts/${encodeURIComponent(item.id)}"><span>${escapeHtml(item.title)}</span><small>${escapeHtml(item.author)}</small><span class="related-arrow">${icon('external')}</span></a>`).join('')}</section>` : ''}<a class="sidebar-back" href="/">Bekijk alle verhalen ${icon('right')}</a></aside>`;
 }
 
@@ -255,6 +278,29 @@ async function handler(req, res) {
     return send(res, 'Methode niet toegestaan', 405);
   }
   if (serveAsset(req, res)) return;
+  if (method === 'POST' && req.staleSession && pathname.startsWith('/admin/')) {
+    // The server restarted since login: show what was typed instead of dropping it.
+    const body = await readForm(req, { timeoutMs: 10_000 });
+    const kind = /\/(?:delete|purge|reset)$/.test(pathname)
+      ? ''
+      : pathname.startsWith('/admin/reply/')
+        ? 'reply'
+        : pathname.startsWith('/admin/leesroutes')
+          ? 'path'
+          : pathname === '/admin/posts' || pathname.startsWith('/admin/edit/')
+            ? 'story'
+            : '';
+    return unsavedPage(req, res, {
+      status: 401,
+      title: 'Sessie verlopen',
+      heading: 'Je beheersessie is verlopen',
+      message:
+        'Je wijziging is niet opgeslagen, bijvoorbeeld omdat de server intussen opnieuw is gestart. Kopieer je invoer, log opnieuw in en probeer het nog eens.',
+      draft: kind ? formDraft(body, kind) : '',
+      href: '/login',
+      linkText: 'Opnieuw inloggen',
+    });
+  }
   if (method === 'GET' && pathname === '/privacy')
     return send(
       res,
@@ -375,12 +421,16 @@ async function handler(req, res) {
     if (!post)
       return send(
         res,
-        layout('Niet gevonden', '<p class="empty">Dit verhaal bestaat niet.</p>', {
-          admin: isAdmin(req),
-          canonicalPath: pathname,
-          siteUrl: getSiteUrl(req),
-          robots: 'noindex, follow',
-        }),
+        layout(
+          'Niet gevonden',
+          '<section class="panel"><h1>Verhaal niet gevonden</h1><p>Dit verhaal bestaat niet of staat niet meer in het archief.</p><a href="/">Terug naar alle verhalen</a></section>',
+          {
+            admin: isAdmin(req),
+            canonicalPath: pathname,
+            siteUrl: getSiteUrl(req),
+            robots: 'noindex, follow',
+          },
+        ),
         404,
       );
     const route = availablePaths(archive).find(
@@ -391,7 +441,7 @@ async function handler(req, res) {
     const backPath = route
       ? readingUi.pathUrl(route)
       : backToArchive(req.urlObj.searchParams.get('from'));
-    const content = `<div class="story-layout"><article class="story" data-reader${isAdmin(req) ? '' : ` data-post-id="${escapeHtml(post.id)}"`}><header class="story-heading"><a class="back-link" href="${escapeHtml(backPath)}">${icon('left')} ${route ? 'Terug naar de leesroute' : req.urlObj.searchParams.has('from') ? 'Terug naar je selectie' : 'Terug naar alle verhalen'}</a><p class="eyebrow story-author"><a class="author-link" href="${attributionPath(post)}">${escapeHtml(post.author)}</a></p><h1>${escapeHtml(post.title)}</h1><details class="reading-preferences"><summary>Leesvoorkeuren <span class="focus-summary" data-focus-summary hidden>· focus aan</span>${icon('right')}</summary><div class="reader-options"><div class="reader-settings"><label for="reading-size">Tekstgrootte</label><select id="reading-size" data-reading-size><option value="normal">Standaard</option><option value="large">Groter</option><option value="extra">Extra groot</option></select><label for="reading-width">Leesbreedte</label><select id="reading-width" data-reading-width><option value="wide">Ruim</option><option value="focused">Smaller</option></select></div>${storyActions(post, getSiteUrl(req))}<p class="reader-storage-note">Je leeslijst blijft in deze browser. <a href="/privacy">Opslagvoorkeuren</a></p></div></details></header><div class="story-content${(post.replies || []).length ? ' has-replies' : ''}"><div class="body" id="story-text">${renderText(post.body)}</div>${renderReplies(post, { admin: isAdmin(req) })}</div>${isAdmin(req) ? `<p><a class="button" href="/admin/edit/${encodeURIComponent(post.id)}">Bewerken</a></p>${adminReplyForm(post)}` : ''}${readingUi.pathContext(route, post)}</article>${storySidebar(post, archive)}</div>`;
+    const content = `<div class="story-layout"><article class="story" data-reader${isAdmin(req) ? '' : ` data-post-id="${escapeHtml(post.id)}"`}><header class="story-heading"><a class="back-link" href="${escapeHtml(backPath)}">${icon('left')} ${route ? 'Terug naar de leesroute' : req.urlObj.searchParams.has('from') ? 'Terug naar je selectie' : 'Terug naar alle verhalen'}</a><p class="eyebrow story-author"><a class="author-link" href="${attributionPath(post)}">${escapeHtml(post.author)}</a></p><h1>${escapeHtml(post.title)}</h1><details class="reading-preferences"><summary>Leesvoorkeuren <span class="focus-summary" data-focus-summary hidden>· focus aan</span>${icon('right')}</summary><div class="reader-options"><div class="reader-settings"><label for="reading-size">Tekstgrootte</label><select id="reading-size" data-reading-size><option value="normal">Standaard</option><option value="large">Groter</option><option value="extra">Extra groot</option></select><label for="reading-width">Leesbreedte</label><select id="reading-width" data-reading-width><option value="wide">Ruim</option><option value="focused">Smaller</option></select></div>${storyActions(post, getSiteUrl(req))}<p class="reader-storage-note">Je leeslijst blijft in deze browser. <a href="/privacy">Opslagvoorkeuren</a></p></div></details></header><div class="story-content${(post.replies || []).length ? ' has-replies' : ''}"><div class="body" id="story-text">${renderText(post.body)}</div>${renderReplies(post, { admin: isAdmin(req) })}</div>${isAdmin(req) ? `<p class="form-actions"><a class="button" href="/admin/edit/${encodeURIComponent(post.id)}">Bewerken</a><a class="button danger" href="/admin/delete/${encodeURIComponent(post.id)}">Verhaal verwijderen</a></p>${adminReplyForm(post)}` : ''}${readingUi.pathContext(route, post)}</article>${storySidebar(post, archive)}</div>`;
     return send(
       res,
       layout(post.title, content, {
@@ -430,11 +480,22 @@ const server = http.createServer((req, res) => {
       res.shouldKeepAlive = false;
     }
     if (status === 429) res.setHeader('Retry-After', '1');
+    // Validation messages written for the administrator come with the submitted text.
+    if (error.expose && req.admin)
+      return unsavedPage(req, res, {
+        status,
+        title: 'Niet opgeslagen',
+        heading: 'Je wijziging is niet opgeslagen',
+        message: error.message,
+        draft: error.draft,
+        href: error.retryPath || '/admin',
+        linkText: 'Terug naar het formulier',
+      });
     send(
       res,
       status === 500
         ? 'Er ging iets mis. Probeer het later opnieuw.'
-        : status === 400
+        : status === 400 && !error.expose
           ? 'Ongeldig verzoek.'
           : error.message,
       status,
@@ -444,6 +505,12 @@ const server = http.createServer((req, res) => {
 });
 let trackingTimer;
 server.on('listening', () => {
+  // Compress the public assets now rather than during the first visitor's request.
+  try {
+    assetUrl('sw.js');
+  } catch (error) {
+    console.error('Could not prepare public assets:', error.message);
+  }
   startReadMetricsFlusher();
   trackingTimer = setInterval(handleReadTracking.cleanup, 60_000);
   trackingTimer.unref();

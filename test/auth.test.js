@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createAuth } = require('../src/auth');
+const { createAuth, clientAddressKey } = require('../src/auth');
 process.env.SESSION_SECRET = 'test'.repeat(12);
 
 test('expired and replaced cookies cannot authenticate even if the client retains them', () => {
@@ -51,8 +51,6 @@ test('login cookies are session-only unless the administrator explicitly request
 
 test('Apache client addresses require explicit trust and ignore arbitrary forwarding headers', () => {
   const previous = process.env.TRUST_APACHE_PROXY;
-  const previousFly = process.env.FLY_APP_NAME;
-  delete process.env.FLY_APP_NAME;
   try {
     const auth = createAuth();
     const request = {
@@ -68,7 +66,7 @@ test('Apache client addresses require explicit trust and ignore arbitrary forwar
     process.env.TRUST_APACHE_PROXY = 'true';
     assert.equal(auth.loginKey(request), '192.0.2.10');
     request.headers['x-hyperpedia-client-ip'] = '2001:db8::10';
-    assert.equal(auth.loginKey(request), '2001:db8::10');
+    assert.equal(auth.loginKey(request), '2001:db8:0:0::/64');
     for (const value of ['bad', '192.0.2.10, 192.0.2.11', ['192.0.2.10']]) {
       request.headers['x-hyperpedia-client-ip'] = value;
       assert.equal(auth.loginKey(request), '172.18.0.1');
@@ -76,7 +74,29 @@ test('Apache client addresses require explicit trust and ignore arbitrary forwar
   } finally {
     if (previous === undefined) delete process.env.TRUST_APACHE_PROXY;
     else process.env.TRUST_APACHE_PROXY = previous;
-    if (previousFly === undefined) delete process.env.FLY_APP_NAME;
-    else process.env.FLY_APP_NAME = previousFly;
+  }
+});
+
+test('client limits treat one IPv6 /64 as one visitor and keep IPv4 addresses whole', () => {
+  assert.equal(clientAddressKey('192.0.2.10'), '192.0.2.10');
+  assert.equal(clientAddressKey('::ffff:192.0.2.10'), '192.0.2.10');
+  assert.equal(clientAddressKey('2001:db8:1:1::1'), '2001:db8:1:1::/64');
+  assert.equal(clientAddressKey('2001:DB8:1:1:ffff:aaaa:bbbb:12c'), '2001:db8:1:1::/64');
+  assert.equal(clientAddressKey('2001:0db8:0001:0002::5%eth0'), '2001:db8:1:2::/64');
+  assert.equal(clientAddressKey('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(clientAddressKey('::1'), '0:0:0:0::/64');
+  assert.equal(clientAddressKey('64:ff9b::192.0.2.1'), '64:ff9b:0:0::/64');
+  assert.equal(clientAddressKey(undefined), 'unknown');
+  const auth = createAuth();
+  const previous = process.env.TRUST_APACHE_PROXY;
+  try {
+    process.env.TRUST_APACHE_PROXY = 'true';
+    const key = (address) =>
+      auth.loginKey({ socket: {}, headers: { 'x-hyperpedia-client-ip': address } });
+    assert.equal(key('2001:db8:1:1::1'), key('2001:db8:1:1::ffff'));
+    assert.notEqual(key('2001:db8:1:1::1'), key('2001:db8:1:2::1'));
+  } finally {
+    if (previous === undefined) delete process.env.TRUST_APACHE_PROXY;
+    else process.env.TRUST_APACHE_PROXY = previous;
   }
 });

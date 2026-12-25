@@ -1,14 +1,10 @@
-.git
-node_modules
-npm-debug.log
-data
-.env
-.env.*
-*.tar
-*.tar.gz
-*.tgz
-*.pem
-*.key
-backups
-*.bak
-*.bak.*
+# Allowlist: only what the image needs enters the build context, so new files,
+# local data, logs or secrets can never end up in an image by accident.
+*
+!package.json
+!package-lock.json
+!src/
+!public/
+!scripts/create-admin.js
+!scripts/check-data.js
+**/.DS_Store

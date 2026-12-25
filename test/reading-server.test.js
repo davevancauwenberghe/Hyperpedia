@@ -4,8 +4,19 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+// Every temporary data directory is removed once this file's tests have finished.
+const tempDirs = [];
+function tempDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+test.after(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('personal library, paths, author URLs and protected path editing preserve the archive', async () => {
-  process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hyper-reading-'));
+  process.env.DATA_DIR = tempDir('hyper-reading-');
   process.env.SESSION_SECRET = 'x'.repeat(32);
   delete process.env.SITE_URL;
   const store = require('../src/store');

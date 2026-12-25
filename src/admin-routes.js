@@ -11,15 +11,24 @@ const {
   adminPostForm,
   adminDashboard,
   postRevision,
+  formDraft,
+  unsavedPage,
   editConflict,
+  deleteStoryPage,
 } = require('./admin-ui');
 
+// Where the administrator can try again after a rejected form.
+function retryPath(pathname) {
+  const [, , kind, postId, replyId] = pathname.split('/');
+  if (kind === 'reply' && postId && !replyId) return `/posts/${postId}`;
+  return pathname === '/admin/posts' ? '/admin' : pathname;
+}
 async function collect(req) {
   const body = await readForm(req);
-  if (req.urlObj.pathname.startsWith('/admin/')) {
-    const fields = req.urlObj.pathname.startsWith('/admin/reply/')
-      ? ['author', 'body']
-      : ['author', 'title', 'body'];
+  const pathname = req.urlObj.pathname;
+  if (pathname.startsWith('/admin/')) {
+    const reply = pathname.startsWith('/admin/reply/');
+    const fields = reply ? ['author', 'body'] : ['author', 'title', 'body'];
     if (
       fields.some((key) => !body[key]?.trim()) ||
       (body.title || '').length > 300 ||
@@ -27,9 +36,19 @@ async function collect(req) {
       (body.originalReplier || '').length > 200 ||
       (body.labels || '').length > 2000
     ) {
+      // Shown to the administrator together with the submitted text (see server.js).
       throw Object.assign(
-        new Error('Vul een titel, auteur en tekst in; houd titel en auteur kort.'),
-        { status: 400 },
+        new Error(
+          reply
+            ? 'Vul de naam van de beheerder en de reactie in. Namen mogen hoogstens 200 tekens lang zijn.'
+            : 'Vul een titel, auteur en tekst in. De titel mag hoogstens 300 tekens lang zijn, de auteur 200 en de labels samen 2000.',
+        ),
+        {
+          status: 400,
+          expose: true,
+          draft: formDraft(body, reply ? 'reply' : 'story'),
+          retryPath: retryPath(pathname),
+        },
       );
     }
   }
@@ -56,6 +75,7 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
     postsForEdit,
     savePosts,
     purgePostRead,
+    removePostRead,
     getStats,
     checkAdminCredentials,
     getPathExport,
@@ -192,7 +212,7 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
         res,
         layout(
           'Reactie bewerken',
-          `<section class="panel"><h1>Reactie bewerken</h1><form method="post" action="/admin/reply/${encodeURIComponent(p.id)}/${encodeURIComponent(reply.id)}/edit" class="stack"><input type="hidden" name="revision" value="${postRevision(p)}"><label>Naam originele replier<input name="originalReplier" value="${escapeHtml(reply.originalReplier || p.author)}" required></label><label>Naam beheerder<input name="author" value="${escapeHtml(reply.author || 'Beheerder')}" required></label><label>Reactie<textarea name="body" rows="6" required>${escapeHtml(reply.body)}</textarea></label><div class="form-actions"><button>Reactie bijwerken</button><a class="button secondary" href="/posts/${encodeURIComponent(p.id)}">Annuleren</a></div></form></section>`,
+          `<section class="panel"><h1>Reactie bewerken</h1><form method="post" action="/admin/reply/${encodeURIComponent(p.id)}/${encodeURIComponent(reply.id)}/edit" class="stack"><input type="hidden" name="revision" value="${postRevision(p)}"><label>Naam originele replier<input name="originalReplier" value="${escapeHtml(reply.originalReplier || p.author)}" maxlength="200" required></label><label>Naam beheerder<input name="author" value="${escapeHtml(reply.author || 'Beheerder')}" maxlength="200" required></label><label>Reactie<textarea name="body" rows="6" required>${escapeHtml(reply.body)}</textarea></label><div class="form-actions"><button>Reactie bijwerken</button><a class="button secondary" href="/posts/${encodeURIComponent(p.id)}">Annuleren</a></div></form></section>`,
           { admin: true, robots: 'noindex, nofollow' },
         ),
       );
@@ -250,6 +270,51 @@ function createAdminRoutes({ store, auth, readLoginBody, requireAdmin }) {
       post.updated_at = timestamp;
       savePosts(posts);
       return redirect(res, `/posts/${encodeURIComponent(id)}`);
+    }
+    if (method === 'GET' && /^\/admin\/delete\/[^/]+$/.test(pathname)) {
+      if (requireAdmin(req, res)) return;
+      const post = store.getPost(decodeURIComponent(pathname.split('/').pop()));
+      if (!post) return send(res, 'Niet gevonden', 404);
+      return send(
+        res,
+        layout('Verhaal verwijderen', deleteStoryPage(post), {
+          admin: true,
+          robots: 'noindex, nofollow',
+          siteUrl: getSiteUrl(req),
+        }),
+      );
+    }
+    if (method === 'POST' && /^\/admin\/delete\/[^/]+$/.test(pathname)) {
+      if (requireAdmin(req, res)) return;
+      const id = decodeURIComponent(pathname.split('/').pop());
+      const body = await readForm(req);
+      const post = store.getPost(id);
+      if (!post) return send(res, 'Niet gevonden', 404);
+      if (body.confirmation !== 'yes')
+        return send(res, 'Bevestig het verwijderen via de knop bij het verhaal.', 400);
+      if (allPosts().length <= 1)
+        return unsavedPage(req, res, {
+          status: 409,
+          title: 'Laatste verhaal',
+          heading: 'Het laatste verhaal blijft staan',
+          message:
+            'Een productie-installatie start alleen met een gevuld archief. Voeg eerst een ander verhaal toe als je dit verhaal wilt verwijderen.',
+          href: `/posts/${encodeURIComponent(id)}`,
+          linkText: 'Terug naar het verhaal',
+        });
+      if (body.revision !== postRevision(post))
+        return unsavedPage(req, res, {
+          status: 409,
+          title: 'Verhaal gewijzigd',
+          heading: 'Dit verhaal is intussen gewijzigd',
+          message: 'Bekijk de laatste versie voordat je het verwijdert. Er is niets verwijderd.',
+          href: `/admin/delete/${encodeURIComponent(id)}`,
+          linkText: 'Opnieuw bekijken',
+        });
+      // Untouched stories stay the same frozen records, so legacy replies elsewhere are kept.
+      savePosts(allPosts().filter((item) => item.id !== id));
+      removePostRead(id);
+      return redirect(res, '/admin');
     }
     if (method === 'GET' && /^\/admin\/edit\/[^/]+$/.test(pathname)) {
       if (requireAdmin(req, res)) return;

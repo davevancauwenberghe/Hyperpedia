@@ -75,13 +75,14 @@ function searchPosts(posts, query) {
   return matches.sort((a, b) => b.score - a.score).map((match) => match.post);
 }
 
+const brusselsDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Brussels',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
 function dateKey(date = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Brussels',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
+  return brusselsDay.format(date);
 }
 function storiesOfTheDay(posts, date = new Date(), count = 4) {
   if (posts.length <= count) return posts;

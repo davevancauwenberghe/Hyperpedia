@@ -81,21 +81,22 @@ ${socialImage.startsWith('https:') ? `  <meta property="og:image:secure_url" con
   <link rel="stylesheet" href="${assetUrl('style.css')}">
   ${structuredData ? `<script type="application/ld+json">${JSON.stringify(structuredData).replace(/</g, '\\u003c')}</script>` : ''}
 </head>
-<body>
+<body${post ? ' class="story-page"' : ''}>
   <a class="skip-link" href="#main-content">Ga naar de inhoud</a>
   <header class="site-header">
     <a class="brand" href="/"><img class="brand-mark" src="${assetUrl('favicon.svg')}" width="44" height="44" alt=""><span class="brand-copy"><span class="brand-title">Hyperpedia</span><small>verhalen die geruststellen</small></span></a>
     <nav aria-label="Hoofdnavigatie"><a class="nav-button public-nav-link" href="/leesroutes">${icon('route')}<span>Leesroutes</span></a><a class="nav-button public-nav-link" href="/leeslijst">${icon('bookmark')}<span>Mijn leeslijst</span></a>
       ${admin ? '<a class="nav-button" href="/admin">Overzicht</a><form method="post" action="/logout"><button>Uitloggen</button></form>' : ''}
-      <button class="theme-toggle" type="button" aria-label="Donker thema gebruiken" aria-pressed="false">${icon('moon')}${icon('sun')}</button>
+      <button class="theme-toggle" type="button" aria-label="Donker thema" aria-pressed="false">${icon('moon')}${icon('sun')}</button>
     </nav>
   </header>
+  <!-- Before main, so keyboard and screen-reader users reach the choice early. -->
+  <aside class="consent-banner" aria-label="Privacykeuze" data-consent-banner hidden><p><strong>Jouw privacykeuze</strong> Hyperpedia kan je leesvoorkeuren onthouden en anonieme verhaaltellingen bijhouden. Je keuze geldt één jaar. Lezen en bewaren werkt altijd. Wijzigen kan via Privacy &amp; opslag.</p><div class="consent-actions"><button class="secondary" type="button" data-consent-reject>Weigeren</button><button class="secondary" type="button" data-consent-accept>Alles toestaan</button><a href="/privacy">Instellingen</a></div></aside>
   <main id="main-content" tabindex="-1">
     ${error ? `<p class="flash error">${escapeHtml(error)}</p>` : ''}
     ${notice ? `<p class="flash notice">${escapeHtml(notice)}</p>` : ''}
     ${content}
   </main>
-  <aside class="consent-banner" aria-label="Privacykeuze" data-consent-banner hidden><p><strong>Jouw privacykeuze</strong> Hyperpedia kan je leesvoorkeuren onthouden en anonieme verhaaltellingen bijhouden. Je keuze geldt één jaar. Lezen en bewaren werkt altijd. Wijzigen kan via Privacy &amp; opslag.</p><div class="consent-actions"><button class="secondary" type="button" data-consent-reject>Weigeren</button><button class="secondary" type="button" data-consent-accept>Alles toestaan</button><a href="/privacy">Instellingen</a></div></aside>
   <footer class="site-footer"><div class="footer-note"><strong>Goed om te weten</strong><p>De verhalen op Hyperpedia zijn persoonlijke ervaringen, geen medisch advies. Bespreek nieuwe, ernstige of aanhoudende klachten altijd met je zorgverlener.</p></div><div class="footer-actions"><button class="footer-info-link" type="button" data-info-open>Over dit archief</button><a class="footer-info-link" href="/privacy">Privacy &amp; opslag</a><span class="site-version">v${APP_VERSION}</span></div></footer>
   <dialog class="info-dialog" aria-labelledby="info-dialog-title" data-info-dialog>
     <div class="info-dialog-card">

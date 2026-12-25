@@ -97,7 +97,7 @@ test('static shell requests omit cookies and honor private or non-storable respo
   });
   let response;
   w.handlers.fetch({
-    request: new Request('https://hyperpedia.app/style.css?v=0.6.1', {
+    request: new Request('https://hyperpedia.app/style.css', {
       credentials: 'include',
     }),
     respondWith: (promise) => {
@@ -107,4 +107,18 @@ test('static shell requests omit cookies and honor private or non-storable respo
   await response;
   assert.equal(forwarded.credentials, 'omit');
   assert.deepEqual(w.writes, []);
+});
+
+test('versioned asset URLs go straight to the browser cache instead of the app shell', () => {
+  const w = worker(() => {
+    throw new Error('Should not fetch');
+  });
+  let intercepted = false;
+  w.handlers.fetch({
+    request: new Request('https://hyperpedia.app/style.css?v=content-hash'),
+    respondWith: () => {
+      intercepted = true;
+    },
+  });
+  assert.equal(intercepted, false);
 });

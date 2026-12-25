@@ -11,9 +11,12 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        node: [22, 24]
+        # 26 is the runtime of the production image; 22 is the oldest supported version.
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
@@ -22,11 +25,54 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+
+  # The same browser checks in the three engines of today's browsers: Chrome and
+  # Edge, Firefox, and Safari. Each engine runs to the end, also when another fails.
+  browser:
+    runs-on: ubuntu-24.04
+    # Longer than the unit tests: Firefox and WebKit need Ubuntu packages, which a
+    # slow mirror can delay by several minutes.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER_ENGINE: ${{ matrix.browser }}
+      # Chromium uses the runner's own Chrome, so it needs no extra packages.
+      BROWSER_EXECUTABLE: ${{ matrix.browser == 'chromium' && '/usr/bin/google-chrome' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
       - name: Check runner browser
-        if: matrix.node == 24
+        if: matrix.browser == 'chromium'
         run: google-chrome --version
+      # Firefox and WebKit need packages of Ubuntu. The runner asks a nearby mirror
+      # first, and that one can crawl until the job runs out of time. The second try
+      # skips it and uses Ubuntu's own servers; apt keeps what is already installed.
+      # As root, so that timeout can stop apt.
+      - name: Install the system packages of the browser
+        if: matrix.browser != 'chromium'
+        run: |
+          packages() {
+            sudo env "PATH=$PATH" timeout --kill-after=10 "$1" npx playwright install-deps "$BROWSER_ENGINE"
+          }
+          if ! packages 150; then
+            echo "::warning::The nearby Ubuntu mirror failed or was too slow; trying the servers of Ubuntu itself."
+            sudo sed -i '/priority:1$/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+            packages 240
+          fi
+      # The browser comes from Playwright itself, in the version that matches the
+      # package in package-lock.json.
+      - name: Install the browser
+        if: matrix.browser != 'chromium'
+        run: npx playwright install "$BROWSER_ENGINE"
       - name: Browser regression checks
-        if: matrix.node == 24
-        env:
-          BROWSER_EXECUTABLE: /usr/bin/google-chrome
         run: npm run test:browser

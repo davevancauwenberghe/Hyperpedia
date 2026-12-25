@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.8.0 — 2026-12-25
+
+### Administration
+
+- Delete a whole story from its page after a confirmation that checks the current revision; its read total goes too and reading paths skip it, as the privacy page promises.
+- Show why an administrator form was rejected (missing fields, overlong names, invalid reading paths) on a page that keeps the submitted text, instead of a bare "Ongeldig verzoek.". Reply forms enforce the 200-character name limit in the browser as well.
+- After a restart or deploy ends the server-side session, submitting an admin form shows the typed text with a link to log in again instead of silently discarding it.
+- Keep the last story, because a production start requires a populated archive. Retire a legacy `hyper-posts.json` on the first save, so deleted or edited stories do not linger there; its bytes go into the rotating backups.
+
+### Reading experience and accessibility
+
+- Apply stored focus mode before the first paint, so story pages no longer flash the header and jump (layout shift up to 0.2). Render the reading list from browser storage straight away and mark deleted stories once the catalogue answers.
+- Raise contrast to WCAG AA for theme chips, placeholders, the focus ring, inactive carousel dots and the dark-theme danger button.
+- Cap the default story width at about 110 characters per line on very wide screens and make the narrower option about 80; ordinary laptop widths still use the whole column.
+- Use h3 for story cards and reading-path cards inside sections, give the missing-story page a heading, give the carousel dots a group role and show carousel controls only when JavaScript can drive them.
+- Keep stable names on toggle buttons whose state is announced through aria-pressed, and start bookmark and removal names with their visible text.
+- Keep focused controls and the end of the page clear of the sticky header and the consent banner on small screens; place the banner before the main content in the reading order.
+- Keep saved stories whose timestamp came from a clock that ran ahead, instead of silently dropping them.
+
+### Performance and security
+
+- Let Cloudflare keep successful public pages for five minutes through `Cloudflare-CDN-Cache-Control`, while browsers keep revalidating; administrator, login and failed responses are never shared.
+- Cache card previews per archive snapshot, reuse number and date formatters, pick related stories in one pass, compress assets with Brotli quality 11 and prepare them at startup.
+- Let the installed-app worker leave content-hashed asset URLs to the browser cache.
+- Count an IPv6 /64 as one visitor for read counts and login limits, and drop the oldest deduplication entry instead of refusing every reader after a burst.
+- Send one fixed CSP: JSON-LD data blocks never needed script hashes.
+- Run the container on Node 26 with Debian 13 (trixie), a read-only root filesystem, no Linux capabilities, `no-new-privileges`, a process limit and bounded container logs. Dependabot no longer proposes Node major versions.
+
+### Maintenance
+
+- Run the browser regression checks in Chromium, Firefox and WebKit in CI (`npm run test:browser:all` locally), installing Firefox and WebKit with a fallback for slow Ubuntu mirrors. Make the checks independent of macOS keyboard behaviour and engine-specific timing.
+- Test on Node 22, 24 and 26; update cross-spawn in the lockfile for its advisory; drop the obsolete minimatch override; mark the package private.
+- Remove temporary test directories after each run, drop Fly-era test leftovers and document backup and recovery.
+- Exercise a real archive write inside the hardened Compose container in CI; make `.dockerignore` an allowlist of what the image needs.
+
+### Hosting
+
+- Cloudflare: Bot Fight Mode and its JavaScript detections off (the CSP blocked the injected script), Browser Cache TTL set to respect the origin's headers (it had turned the worker's `no-cache` into four hours), minimum TLS 1.2, a cache rule for anonymous public pages and Smart Tiered Cache. AI crawlers and search engines stay welcome.
+
 ## 0.7.0 — 2026-10-31
 
 - Fix reply edit/delete redirects for encoded archive IDs; require current revisions for story/reply edits and reply deletion, trim reply names, reject duplicate reply IDs and delete one exact match.
@@ -44,6 +83,8 @@
 - Add an unobtrusive consent banner and editable privacy/storage settings. Keep durable reading preferences and anonymous story-count requests off until separate consent; remember acceptance or refusal for 365 days, support revocation across tabs and explain storage purposes and lifetimes.
 - Make administrator login cookies session-only by default, with an explicit seven-day remember-me choice.
 - Retain archive routes, author attribution, social previews and responsive pagination; cover storage migration, consent, expiry, controls and layouts with regressions.
+
+### Discovery, privacy contact and installed app
 
 - Configure Dave Van Cauwenberghe and the supplied contact URL for the production privacy notice.
 - Review live crawler access; retain public search/AI access, add a bounded live llms.txt context guide, and preserve complete sitemap coverage.
