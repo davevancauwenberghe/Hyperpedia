@@ -260,3 +260,18 @@ if (archiveRoot)
     childList: true,
     subtree: true,
   });
+
+// Story cards link to the story's own address, so the way back to a filtered or later archive
+// page comes from the page the reader came from: same site, the archive, with a selection.
+const backLink = document.querySelector('[data-back-link]');
+if (backLink && !new URL(location.href).searchParams.has('from')) {
+  try {
+    const from = new URL(document.referrer);
+    if (from.origin === location.origin && from.pathname === '/' && from.search) {
+      backLink.href = from.pathname + from.search;
+      backLink.querySelector('span').textContent = 'Terug naar je selectie';
+    }
+  } catch {
+    // No referrer, or one that is not a URL: keep "Terug naar alle verhalen".
+  }
+}

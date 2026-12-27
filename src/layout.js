@@ -27,7 +27,10 @@ const layout = (
   // points elsewhere sends search engines conflicting signals.
   const indexable = !/noindex/.test(robots);
   const metaDescription = escapeHtml(description);
-  const safeTitle = escapeHtml(`${title} · Hyperpedia`);
+  // Search results cut titles around 60 to 65 characters; a long story title keeps its own
+  // words rather than the site name.
+  const branded = `${title} · Hyperpedia`;
+  const safeTitle = escapeHtml(branded.length <= 65 ? branded : title);
   return `<!doctype html>
 <html lang="nl" data-theme="light">
 <head>

@@ -941,7 +941,9 @@ test('v0.5.0 keeps admin hidden, exports content, guards stale edits and preserv
     assert.doesNotMatch(html, /[☾☀←→↗]/);
     const results = await (await fetch(base + '/?q=deja+ademhaling')).text();
     assert.match(results, /Déjà vu/);
-    assert.match(results, /posts\/one\?from=/);
+    // Cards link to the story's own address; old ?from= links keep working.
+    assert.match(results, /href="\/posts\/one"/);
+    assert.doesNotMatch(results, /\?from=/);
     const story = await (
       await fetch(base + '/posts/one?from=' + encodeURIComponent('/?q=deja ademhaling'))
     ).text();

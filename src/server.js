@@ -44,6 +44,13 @@ function toSeoDescription(value, fallback) {
     .trim();
   return compact ? previewText(compact, 155) : fallback;
 }
+// A short story says what the page is, so search results show more than a fragment.
+function storyDescription(post) {
+  const description = toSeoDescription(post.body, post.title);
+  if (description.length >= 100) return description;
+  const replies = (post.replies || []).length;
+  return `${description} Lees de ervaring${replies ? ` en ${replies} ${replies === 1 ? 'reactie' : 'reacties'}` : ''} op Hyperpedia.`;
+}
 function renderStoriesOfTheDay(posts) {
   if (!posts.length) return '';
   const slides = posts
@@ -71,11 +78,6 @@ function homepageStructuredData(posts, req) {
     url: siteUrl,
     description:
       'Een rustige encyclopedie met herkenbare forumverhalen over lichamelijke stresssignalen.',
-    potentialAction: {
-      '@type': 'SearchAction',
-      target: `${siteUrl}?q={search_term_string}`,
-      'query-input': 'required name=search_term_string',
-    },
     mainEntity: {
       '@type': 'ItemList',
       name: 'Verhalen uit het Hyperpedia-archief',
@@ -144,8 +146,10 @@ function cardPreview(post) {
   }
   return preview;
 }
-function postCard(post, { backPath = '' } = {}) {
-  const url = `/posts/${encodeURIComponent(post.id)}${backPath && backPath !== '/' ? `?from=${encodeURIComponent(backPath)}` : ''}`;
+// Cards link to the story's own address, the one search engines index. The way back to a
+// selection travels with the browser instead (see app.js), not as ?from= variants to crawl.
+function postCard(post) {
+  const url = `/posts/${encodeURIComponent(post.id)}`;
   const labels = post.labels || [];
   return `<article class="card" data-story-id="${escapeHtml(post.id)}"><div class="card-top"><p class="eyebrow">${escapeHtml(post.author)}</p>${isNewStory(post) ? '<span class="new-badge">Nieuw</span>' : ''}${labels.map((l) => `<a class="label" href="/?label=${encodeURIComponent(l)}">${escapeHtml(l)}</a>`).join('')}</div><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${cardPreview(post)}</p><div class="card-actions"><a class="button secondary" href="${escapeHtml(url)}" aria-label="Lees verder: ${escapeHtml(post.title)}">Lees verder</a>${cardMeta(post)}</div></article>`;
 }
@@ -433,17 +437,26 @@ async function handler(req, res) {
       : label
         ? `Verhalen over ${escapeHtml(label)}`
         : 'Alle verhalen';
-    const pageTitle = `${q ? `Zoeken naar ${q}` : label ? `Verhalen over ${label}` : 'Ervaringen over hyperventilatie en overprikkeling'}${page > 1 ? ` – pagina ${page}` : ''}`;
+    // Later pages get a short, distinct title and description of their own.
+    const pageTitle = q
+      ? `Zoeken naar ${q}${page > 1 ? ` – pagina ${page}` : ''}`
+      : label
+        ? `Verhalen over ${label}${page > 1 ? ` – pagina ${page}` : ''}`
+        : page > 1
+          ? `Alle verhalen – pagina ${page}`
+          : 'Ervaringen over hyperventilatie en overprikkeling';
     const description = label
       ? `Lees herkenbare ervaringen over ${label}, stress, ademhaling en lichamelijke sensaties op Hyperpedia.`
-      : undefined;
+      : page > 1
+        ? `Pagina ${page} van ${totalPages} van het archief: herkenbare verhalen over hyperventilatie, stress en lichamelijke sensaties.`
+        : undefined;
     const labels = allLabels
       .map((l) => {
         const selected = l === label;
         return `<a class="label${selected ? ' selected' : ''}" href="${selected ? pageUrl({ q, perPage }) : pageUrl({ q, label: l, perPage })}"${selected ? ' aria-current="true"' : ''}>${escapeHtml(l)}</a>`;
       })
       .join('');
-    const content = `<section class="hero home-hero"><div class="hero-copy"><p class="eyebrow">Een rustig leesarchief</p><h1>Herkenning voor onrustige momenten</h1><p>Lees op je eigen tempo ervaringen over stress, ademhaling en vreemde lichamelijke sensaties. Soms helpt het al om te merken dat je niet de enige bent.</p><a class="hero-link" href="#find-stories-title">Ontdek het archief ${icon('down')}</a></div><section class="daily-stories" aria-labelledby="daily-stories-title"><div class="section-heading"><p class="eyebrow">Een verhaal voor vandaag</p><h2 id="daily-stories-title">Misschien herken je iets</h2></div>${renderStoriesOfTheDay(dailyStories)}</section></section><section class="toolbar" aria-labelledby="find-stories-title"><div class="section-heading"><p class="eyebrow">Vind herkenning</p><h2 id="find-stories-title">Waar wil je over lezen?</h2></div><form class="search-form" role="search">${perPage !== POSTS_PER_PAGE ? `<input type="hidden" name="perPage" value="${perPage}">` : ''}${label ? `<input type="hidden" name="label" value="${escapeHtml(label)}">` : ''}<label for="story-search">Zoek in alle verhalen en reacties</label><div class="search-controls"><input id="story-search" name="q" value="${escapeHtml(q)}" placeholder="Bijvoorbeeld tintelingen, benauwdheid of duizeligheid"><button>${icon('search')} Zoeken</button></div></form><div class="filter-heading"><strong>Thema's</strong>${label ? `<a href="${escapeHtml(pageUrl({ q, perPage }))}">Wis selectie</a>` : ''}</div><div class="labels">${labels}</div></section><section class="stories-index" aria-labelledby="stories-title"><div class="section-heading stories-heading"><div><p class="eyebrow">Ervaringen uit het archief</p><h2 id="stories-title">${resultTitle}</h2></div><p>${formatNumber(totalPosts)} ${totalPosts === 1 ? 'verhaal' : 'verhalen'}</p></div><div class="grid" data-post-grid data-page="${page}" data-per-page="${perPage}" data-total="${totalPosts}" data-query="${escapeHtml(q)}" data-label="${escapeHtml(label)}">${visiblePosts.length ? visiblePosts.map((post) => postCard(post, { backPath: pageUrl({ q, label, page, perPage }) })).join('') : '<p class="empty">Hier zijn nog geen verhalen voor gevonden. Probeer een ander woord of thema.</p>'}</div></section>${reserve}${pagination}${readingUi.pathsPreview(availablePaths(archive))}${burnoutInsightCta()}`;
+    const content = `<section class="hero home-hero"><div class="hero-copy"><p class="eyebrow">Een rustig leesarchief</p><h1>Herkenning voor onrustige momenten</h1><p>Lees op je eigen tempo ervaringen over stress, ademhaling en vreemde lichamelijke sensaties. Soms helpt het al om te merken dat je niet de enige bent.</p><a class="hero-link" href="#find-stories-title">Ontdek het archief ${icon('down')}</a></div><section class="daily-stories" aria-labelledby="daily-stories-title"><div class="section-heading"><p class="eyebrow">Een verhaal voor vandaag</p><h2 id="daily-stories-title">Misschien herken je iets</h2></div>${renderStoriesOfTheDay(dailyStories)}</section></section><section class="toolbar" aria-labelledby="find-stories-title"><div class="section-heading"><p class="eyebrow">Vind herkenning</p><h2 id="find-stories-title">Waar wil je over lezen?</h2></div><form class="search-form" role="search">${perPage !== POSTS_PER_PAGE ? `<input type="hidden" name="perPage" value="${perPage}">` : ''}${label ? `<input type="hidden" name="label" value="${escapeHtml(label)}">` : ''}<label for="story-search">Zoek in alle verhalen en reacties</label><div class="search-controls"><input id="story-search" name="q" value="${escapeHtml(q)}" placeholder="Bijvoorbeeld tintelingen, benauwdheid of duizeligheid"><button>${icon('search')} Zoeken</button></div></form><div class="filter-heading"><strong>Thema's</strong>${label ? `<a href="${escapeHtml(pageUrl({ q, perPage }))}">Wis selectie</a>` : ''}</div><div class="labels">${labels}</div></section><section class="stories-index" aria-labelledby="stories-title"><div class="section-heading stories-heading"><div><p class="eyebrow">Ervaringen uit het archief</p><h2 id="stories-title">${resultTitle}</h2></div><p>${formatNumber(totalPosts)} ${totalPosts === 1 ? 'verhaal' : 'verhalen'}</p></div><div class="grid" data-post-grid data-page="${page}" data-per-page="${perPage}" data-total="${totalPosts}" data-query="${escapeHtml(q)}" data-label="${escapeHtml(label)}">${visiblePosts.length ? visiblePosts.map((post) => postCard(post)).join('') : '<p class="empty">Hier zijn nog geen verhalen voor gevonden. Probeer een ander woord of thema.</p>'}</div></section>${reserve}${pagination}${readingUi.pathsPreview(availablePaths(archive))}${burnoutInsightCta()}`;
     return send(
       res,
       layout(pageTitle, content, {
@@ -493,12 +506,12 @@ async function handler(req, res) {
         route.posts.some((item) => item.id === post.id),
     );
     const backPath = backToArchive(req.urlObj.searchParams.get('from'));
-    const content = `<div class="story-layout"><article class="story" data-reader${isAdmin(req) ? '' : ` data-post-id="${escapeHtml(post.id)}"`}${isNewStory(post) ? ` data-new-story="${escapeHtml(post.id)}"` : ''}><header class="story-heading">${route ? readingUi.routeBar(route, post) : `<a class="back-link" href="${escapeHtml(backPath)}">${icon('left')} ${req.urlObj.searchParams.has('from') ? 'Terug naar je selectie' : 'Terug naar alle verhalen'}</a>`}<p class="eyebrow story-author"><a class="author-link" href="${attributionPath(post)}">${escapeHtml(post.author)}</a></p><h1>${escapeHtml(post.title)}</h1><details class="reading-preferences"><summary>Leesvoorkeuren <span class="focus-summary" data-focus-summary hidden>· focus aan</span>${icon('right')}</summary><div class="reader-options"><div class="reader-settings"><label for="reading-size">Tekstgrootte</label><select id="reading-size" data-reading-size><option value="normal">Standaard</option><option value="large">Groter</option><option value="extra">Extra groot</option></select><label for="reading-width">Leesbreedte</label><select id="reading-width" data-reading-width><option value="wide">Ruim</option><option value="focused">Smaller</option></select></div>${storyActions(post, getSiteUrl(req))}<p class="reader-storage-note">Je leeslijst blijft in deze browser. <a href="/privacy">Opslagvoorkeuren</a></p></div></details></header>${storyContent(post, route, isAdmin(req))}${isAdmin(req) ? `<p class="form-actions"><a class="button" href="/admin/edit/${encodeURIComponent(post.id)}">Bewerken</a><a class="button danger" href="/admin/delete/${encodeURIComponent(post.id)}">Verhaal verwijderen</a></p>${adminReplyForm(post)}` : ''}</article>${route ? readingUi.routeSidebar(route, post) : storySidebar(post, archive)}</div>`;
+    const content = `<div class="story-layout"><article class="story" data-reader${isAdmin(req) ? '' : ` data-post-id="${escapeHtml(post.id)}"`}${isNewStory(post) ? ` data-new-story="${escapeHtml(post.id)}"` : ''}><header class="story-heading">${route ? readingUi.routeBar(route, post) : `<a class="back-link" href="${escapeHtml(backPath)}" data-back-link>${icon('left')} <span>${req.urlObj.searchParams.has('from') ? 'Terug naar je selectie' : 'Terug naar alle verhalen'}</span></a>`}<p class="eyebrow story-author"><a class="author-link" href="${attributionPath(post)}">${escapeHtml(post.author)}</a></p><h1>${escapeHtml(post.title)}</h1><details class="reading-preferences"><summary>Leesvoorkeuren <span class="focus-summary" data-focus-summary hidden>· focus aan</span>${icon('right')}</summary><div class="reader-options"><div class="reader-settings"><label for="reading-size">Tekstgrootte</label><select id="reading-size" data-reading-size><option value="normal">Standaard</option><option value="large">Groter</option><option value="extra">Extra groot</option></select><label for="reading-width">Leesbreedte</label><select id="reading-width" data-reading-width><option value="wide">Ruim</option><option value="focused">Smaller</option></select></div>${storyActions(post, getSiteUrl(req))}<p class="reader-storage-note">Je leeslijst blijft in deze browser. <a href="/privacy">Opslagvoorkeuren</a></p></div></details></header>${storyContent(post, route, isAdmin(req))}${isAdmin(req) ? `<p class="form-actions"><a class="button" href="/admin/edit/${encodeURIComponent(post.id)}">Bewerken</a><a class="button danger" href="/admin/delete/${encodeURIComponent(post.id)}">Verhaal verwijderen</a></p>${adminReplyForm(post)}` : ''}</article>${route ? readingUi.routeSidebar(route, post) : storySidebar(post, archive)}</div>`;
     return send(
       res,
       layout(post.title, content, {
         admin: isAdmin(req),
-        description: toSeoDescription(post.body, post.title),
+        description: storyDescription(post),
         canonicalPath: `/posts/${encodeURIComponent(post.id)}`,
         type: 'article',
         siteUrl: getSiteUrl(req),

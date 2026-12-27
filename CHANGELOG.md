@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.1 — 2026-12-27
+
+Search engines, after a crawl of the live site and a look at Search Console:
+
+- Story cards link to the story's own address instead of `?from=…` variants. The way back to a filtered or later archive page now comes from the referrer ("Terug naar je selectie"); old `?from=` links keep working. In Search Console most of the 151 *Alternate page with proper canonical tag* entries were these variants, multiplied by theme, page and page size.
+- Remove the `SearchAction` from the home page's structured data. Google retired the sitelinks search box and crawled the `?q={search_term_string}` template as a page.
+- Keep titles within about 65 characters: long story titles drop " · Hyperpedia", later archive pages are "Alle verhalen – pagina N".
+- Give later archive pages, reading routes ("… 5 verhalen, samen ongeveer 9 minuten leestijd.") and short stories descriptions of their own.
+- The 117 *Server error (5xx)* entries in Search Console all date from 31 October, the move to the VPS; the vhost's `retry=0` from 0.9.1 keeps deployments from adding new ones.
+
 ## 0.10.0 — 2026-12-25
 
 - **Ik herken dit.** A button at the end of every story, before the replies, with a soft heart icon that fills once you recognise the story. It counts once per reader: the browser remembers it (functional storage, like the reading list) and the server ignores a repeat from the same connection for a day, using keyed digests in memory only, with at most ten new recognitions a minute per connection. It works as a plain form without JavaScript. For the rest of the session the browser keeps the total it was shown, so a page Cloudflare cached before the click never shows a lower number. The total appears below the story ("12 lezers herkennen dit"), on story cards before the replies, and as a `LikeAction` count in the story's structured data.

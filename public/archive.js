@@ -91,17 +91,10 @@
     const start = (page - 1) * size;
     const end = Math.min(start + size, Number(grid.dataset.total));
     if (start < seed.start || end > seed.start + seed.cards.length) return false;
-    const back = pageUrl(page, size);
-    const cards = seed.cards.slice(start - seed.start, end - seed.start).map((original) => {
-      const card = original.cloneNode(true);
-      for (const link of card.querySelectorAll('h3 a, .card-actions > a')) {
-        const url = new URL(link.href, location.origin);
-        if (back === '/') url.searchParams.delete('from');
-        else url.searchParams.set('from', back);
-        link.href = url.pathname + url.search;
-      }
-      return card;
-    });
+    // Cards keep the story's own address; app.js finds the way back from the referrer.
+    const cards = seed.cards
+      .slice(start - seed.start, end - seed.start)
+      .map((original) => original.cloneNode(true));
     if (cards.length) grid.replaceChildren(...cards);
     grid.dataset.page = page;
     grid.dataset.perPage = size;
