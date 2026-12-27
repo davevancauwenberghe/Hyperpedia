@@ -98,7 +98,7 @@ function createReadingPages({ layout, send, redirect, requireAdmin, getSiteUrl, 
             res,
             layout(`Leesroute: ${route.title}`, ui.pathPage(route), {
               ...options,
-              description: route.description,
+              description: ui.routeDescription(route),
             }),
           );
       }

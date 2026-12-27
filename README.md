@@ -58,7 +58,8 @@ Keep AOP on in Cloudflare while the file exists, or every request fails. Global 
 - **Indexed:** the home page and its numbered pages (`?page=2`, each with its own canonical), the reading routes (`/leesroutes` and every route) and every story (`/posts/<id>`).
 - **Kept out of the index (`noindex, follow`, no canonical):** theme filters (`?label=`), search results (`?q=`), page-size variants (`?perPage=`), the reading list, privacy, attribution pages (`/bronvermelding/…`), login and administration. Search Console lists these under *Excluded by 'noindex' tag*; that is intended.
 - **Sitemap:** `/sitemap.xml` lists the home page, the reading routes and every story with its last change. It is built from the live archive, so new stories appear without a rebuild. Submit it once in Search Console for the `hyperpedia.app` property.
-- *Page with redirect* for `http://` and `www.` addresses and *Alternate page with proper canonical tag* for story links with `?from=` or `?route=` are expected as well.
+- *Page with redirect* for `http://` and `www.` addresses and *Alternate page with proper canonical tag* for story links with `?route=` (and older `?from=` links) are expected as well. Story cards link to the story's own address; the way back to a filtered or later archive page comes from the browser's referrer, so no `?from=` variants are created any more.
+- Titles stay within about 65 characters: a long story title drops the " · Hyperpedia" suffix, later archive pages are titled "Alle verhalen – pagina N". Later pages, reading routes and short stories get descriptions of their own. The home page has no `SearchAction`: Google no longer uses it and crawled its `?q={search_term_string}` template as an address.
 
 ## Running locally
 

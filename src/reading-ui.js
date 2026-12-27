@@ -21,6 +21,15 @@ const minutes = (count) => `${Math.max(1, Math.round(count / 200))} min leestijd
 const storyMinutes = (post) => minutes(words(post));
 const routeSummary = (route) =>
   `${route.posts.length} ${route.posts.length === 1 ? 'verhaal' : 'verhalen'} · ${minutes(route.posts.reduce((total, post) => total + words(post), 0))}`;
+// For search results: the route's own words plus how much there is to read.
+const routeDescription = (route) => {
+  const count = route.posts.length;
+  const total = Math.max(
+    1,
+    Math.round(route.posts.reduce((sum, post) => sum + words(post), 0) / 200),
+  );
+  return `${route.description} ${count} ${count === 1 ? 'verhaal' : 'verhalen'}, samen ongeveer ${total} ${total === 1 ? 'minuut' : 'minuten'} leestijd.`;
+};
 const routeIndex = (route, post) =>
   route ? route.posts.findIndex((item) => item.id === post.id) : -1;
 
@@ -96,6 +105,7 @@ module.exports = {
   pathsPage,
   pathPage,
   pathContext,
+  routeDescription,
   routeBar,
   routeReplies,
   routeSidebar,

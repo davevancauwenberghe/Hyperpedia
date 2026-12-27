@@ -138,6 +138,24 @@ const { server } = require('../src/server');
       'Resize should keep the visible story in view: ' + preserved.y,
     );
     console.log('Responsive counts, pagination, history and resize position: passed');
+    // Cards link to the story's own address; the way back to a later page comes from the
+    // referrer, so search engines never see ?from= variants.
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.goto(base + '/?page=2');
+    const card = page.locator('[data-post-grid] .card h3 a').first();
+    assert.doesNotMatch(await card.getAttribute('href'), /\?/);
+    await card.click();
+    await page.waitForURL('**/posts/**');
+    const back = page.locator('[data-back-link]');
+    await page.locator('[data-back-link]', { hasText: 'Terug naar je selectie' }).waitFor();
+    assert.match(await back.getAttribute('href'), /^\/\?(?:.*&)?page=2\b/);
+    await page.goto(page.url());
+    assert.equal((await back.textContent()).trim(), 'Terug naar alle verhalen');
+    assert.equal(await back.getAttribute('href'), '/');
+    console.log(
+      'Story cards link to their own address, with the way back from the referrer: passed',
+    );
+    await page.setViewportSize({ width: 2560, height: 1000 });
     await page.goto(base + '/posts/solo?from=' + encodeURIComponent('/?page=2&perPage=24'));
     await page.locator('.reading-preferences summary').click();
     const wide = await page.locator('.body').boundingBox();
