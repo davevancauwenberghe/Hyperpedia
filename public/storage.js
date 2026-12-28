@@ -26,7 +26,7 @@
         .slice(-200),
     );
   const allowed = {
-    theme: ['light', 'dark'],
+    theme: ['light', 'dark', 'oled'],
     'reading-size': ['normal', 'large', 'extra'],
     'reading-width': ['wide', 'focused'],
     'reading-focus': ['true', 'false'],

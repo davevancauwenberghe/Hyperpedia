@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0 — 2026-12-28
+
+A lighter look, borrowing the glass panels of Cherry Creek:
+
+- **Glass.** The header floats as a rounded glass bar over the page and blurs what scrolls under it; cards, panels, the story, the sidebar, the footer, the consent banner and the dialog are translucent panels with a light top edge and a soft shadow. Behind them a still wash of peach, sky blue and sage shows through. Only the header, the consent banner and the dialog blur, so long archive pages keep scrolling smoothly. Panels no longer have the coloured top border.
+- **Day.** Softer colours with no pure white anywhere: the lightest surfaces are a warm cream, easier on the eyes when reading for long.
+- **Night.** A blue-grey night sky instead of dark brown, with glass panels that are lighter than the page, neutral frosted theme chips and a soft peach primary button.
+- **OLED.** A third theme in true black, so OLED screens leave those pixels off: no glow, panels drawn by their edges, text a little dimmer than white. The theme button now steps through day, night and OLED and shows the current one (sun, moon, light bulb); its name says which theme comes next. OLED is only ever the reader's own choice, kept like the other themes.
+- The header marks the page you are on (*Leesroutes* also inside a route), and buttons in the page rise a pixel under the pointer.
+- Every text colour keeps at least 4.5:1 contrast on the glass in all three themes, measured over the most coloured part of the wash.
+
 ## 0.10.1 — 2026-12-27
 
 Search engines, after a crawl of the live site and a look at Search Console:
