@@ -11,14 +11,15 @@
   document.documentElement.dataset.readingFocus = String(
     window.hyperpediaStorage.get('reading-focus') === 'true',
   );
-  const theme =
-    saved === 'dark' || saved === 'light'
-      ? saved
-      : window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light';
+  // Day and night follow the system until the reader picks one; OLED (true black) is only ever
+  // a choice of the reader's own.
+  const theme = ['light', 'dark', 'oled'].includes(saved)
+    ? saved
+    : window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light';
   document.documentElement.dataset.theme = theme;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', theme === 'dark' ? '#1d1916' : '#f7f1e8');
+    ?.setAttribute('content', { light: '#efebe4', dark: '#162026', oled: '#000000' }[theme]);
 })();

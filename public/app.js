@@ -1,21 +1,27 @@
 const root = document.documentElement;
 const themeToggle = document.querySelector('.theme-toggle');
-let explicitTheme = ['dark', 'light'].includes(window.hyperpediaStorage.get('theme'));
+// One button steps through day, night and OLED (true black); it shows the current theme.
+const THEMES = {
+  light: { name: 'dag', next: 'dark', color: '#efebe4' },
+  dark: { name: 'nacht', next: 'oled', color: '#162026' },
+  oled: { name: 'OLED', next: 'light', color: '#000000' },
+};
+const currentTheme = () => (THEMES[root.dataset.theme] ? root.dataset.theme : 'light');
+let explicitTheme = Object.keys(THEMES).includes(window.hyperpediaStorage.get('theme'));
 
 const syncThemeControl = () => {
-  const isDark = root.dataset.theme === 'dark';
+  const theme = THEMES[currentTheme()];
   if (themeToggle) {
-    // A stable name with a pressed state: "Donker thema, pressed" when dark is on.
-    themeToggle.setAttribute('aria-pressed', String(isDark));
+    const label = `Thema: ${theme.name}, wissel naar ${THEMES[theme.next].name}`;
+    themeToggle.setAttribute('aria-label', label);
+    themeToggle.setAttribute('title', label);
   }
-  document
-    .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', isDark ? '#1d1916' : '#f7f1e8');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.color);
 };
 
 syncThemeControl();
 themeToggle?.addEventListener('click', () => {
-  const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  const next = THEMES[currentTheme()].next;
   root.dataset.theme = next;
   explicitTheme = true;
   window.hyperpediaStorage.set('theme', next);

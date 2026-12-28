@@ -27,6 +27,13 @@ const layout = (
   // points elsewhere sends search engines conflicting signals.
   const indexable = !/noindex/.test(robots);
   const metaDescription = escapeHtml(description);
+  // The header marks where the visitor is: the page itself, or a route inside the routes section.
+  const current = (path) =>
+    canonicalPath === path
+      ? ' aria-current="page"'
+      : canonicalPath.startsWith(`${path}/`)
+        ? ' aria-current="true"'
+        : '';
   // Search results cut titles around 60 to 65 characters; a long story title keeps its own
   // words rather than the site name.
   const branded = `${title} · Hyperpedia`;
@@ -37,7 +44,7 @@ const layout = (
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="${metaDescription}">
-  <meta name="theme-color" content="#f7f1e8">
+  <meta name="theme-color" content="#efebe4">
   <meta name="color-scheme" content="light dark">
   <script src="${assetUrl('storage.js')}"></script>
   <script src="${assetUrl('theme.js')}"></script>
@@ -89,9 +96,9 @@ ${socialImage.startsWith('https:') ? `  <meta property="og:image:secure_url" con
   <a class="skip-link" href="#main-content">Ga naar de inhoud</a>
   <header class="site-header">
     <a class="brand" href="/"><img class="brand-mark" src="${assetUrl('favicon.svg')}" width="44" height="44" alt=""><span class="brand-copy"><span class="brand-title">Hyperpedia</span><small>verhalen die geruststellen</small></span></a>
-    <nav aria-label="Hoofdnavigatie"><a class="nav-button public-nav-link" href="/leesroutes">${icon('route')}<span>Leesroutes</span></a><a class="nav-button public-nav-link" href="/leeslijst">${icon('bookmark')}<span>Mijn leeslijst</span></a>
+    <nav aria-label="Hoofdnavigatie"><a class="nav-button public-nav-link" href="/leesroutes"${current('/leesroutes')}>${icon('route')}<span>Leesroutes</span></a><a class="nav-button public-nav-link" href="/leeslijst"${current('/leeslijst')}>${icon('bookmark')}<span>Mijn leeslijst</span></a>
       ${admin ? '<a class="nav-button" href="/admin">Overzicht</a><form method="post" action="/logout"><button>Uitloggen</button></form>' : ''}
-      <button class="theme-toggle" type="button" aria-label="Donker thema" aria-pressed="false">${icon('moon')}${icon('sun')}</button>
+      <button class="theme-toggle" type="button" aria-label="Thema: dag, wissel naar nacht" title="Thema: dag, wissel naar nacht">${icon('sun')}${icon('moon')}${icon('bulb')}</button>
     </nav>
   </header>
   <!-- Before main, so keyboard and screen-reader users reach the choice early. -->

@@ -17,7 +17,9 @@ function boot({ local = new Map(), session = new Map(), blocked = false } = {}) 
     },
   };
   const toggle = {
-    setAttribute() {},
+    setAttribute(key, value) {
+      this[key] = value;
+    },
     addEventListener(event, handler) {
       listeners[event] = handler;
     },
@@ -54,17 +56,38 @@ function boot({ local = new Map(), session = new Map(), blocked = false } = {}) 
   });
   for (const file of ['storage.js', 'theme.js', 'app.js'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8'), context);
-  return { root, meta, listeners, control, storage: window.hyperpediaStorage };
+  return { root, meta, toggle, listeners, control, storage: window.hyperpediaStorage };
 }
 
 test('blocked browser storage does not break theme initialization or toggling', () => {
-  const { root, meta, listeners } = boot({ blocked: true });
+  const { root, meta, toggle, listeners } = boot({ blocked: true });
   assert.equal(root.dataset.theme, 'dark');
   assert.equal(root.dataset.readingFocus, 'false');
-  assert.equal(meta.content, '#1d1916');
+  assert.equal(meta.content, '#162026');
+  assert.equal(toggle['aria-label'], 'Thema: nacht, wissel naar OLED');
+  // One button steps through night, OLED and day, and back to night.
+  listeners.click();
+  assert.equal(root.dataset.theme, 'oled');
+  assert.equal(meta.content, '#000000');
+  assert.equal(toggle['aria-label'], 'Thema: OLED, wissel naar dag');
   listeners.click();
   assert.equal(root.dataset.theme, 'light');
-  assert.equal(meta.content, '#f7f1e8');
+  assert.equal(meta.content, '#efebe4');
+  assert.equal(toggle.title, 'Thema: dag, wissel naar nacht');
+  listeners.click();
+  assert.equal(root.dataset.theme, 'dark');
+});
+
+test('a chosen OLED theme is restored on the next visit, with consent', () => {
+  const local = new Map();
+  const { storage, listeners } = boot({ local });
+  storage.choose(true, false);
+  listeners.click();
+  listeners.click();
+  assert.equal(storage.get('theme'), 'oled');
+  const next = boot({ local });
+  assert.equal(next.root.dataset.theme, 'oled');
+  assert.equal(next.meta.content, '#000000');
 });
 
 test('reader text size survives refresh in this session, but durable storage requires consent', () => {
