@@ -625,9 +625,11 @@ async function run() {
     );
     store.setRecognitionCount('story-2', 1);
     await recogniser.goto(base + '/?q=Verhaal%2002');
+    // Look in the search results only: on some dates story-2 is also one of the stories of the
+    // day above them, with a card of its own.
     assert.equal(
       await recogniser
-        .locator('[data-story-id="story-2"] .card-recognitions .visually-hidden')
+        .locator('[data-post-grid] > [data-story-id="story-2"] .card-recognitions .visually-hidden')
         .textContent(),
       '1 lezer herkent dit',
     );
